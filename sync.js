@@ -266,7 +266,7 @@ window.TN = (() => {
     } else {
       const { data, error } = await sb.rpc('join_with_code', { p_code: invite.code });
       if (error) throw new TNError(/too many/.test(error.message) ? 'Too many wrong tries. Wait an hour and try again.' : 'Could not join. Check your connection.');
-      if (!data || !data.family) throw new TNError("That code didn't work. It may be mistyped, used, expired, or from before this update. Ask for a new code.");
+      if (!data || !data.family) throw new TNError("That code didn't work. Check it for typos. If it's right, ask your co-parent to open TwoNest, check Settings shows version 11 or newer, and read you the code on their Invite screen.");
       try {
         const [iv, ct] = data.wrapped.split('.');
         raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(iv) }, await codeKey(invite.code), unb64u(ct)));
@@ -376,7 +376,13 @@ window.TN = (() => {
   }
 
   /* ---------- invites and recovery ---------- */
-  async function makeInvite() {
+  const INVITE = 'twonest:invite';
+  async function makeInvite(fresh) {
+    const keep = load(INVITE);
+    if (!fresh && keep && keep.familyId === device.familyId && keep.v === 2 && Date.parse(keep.expires) - Date.now() > 60 * 60 * 1000
+        && (await sb.rpc('invite_open', { p_code: keep.code })).data === true) {
+      return { code: keep.code, expires: keep.expires, link: `${location.origin}${location.pathname}#join=${keep.code}.${b64u(familyRaw)}` };
+    }
     if (!online || !sb) throw new TNError("You're offline. Connect to the internet, then lock and unlock TwoNest.");
     let code = '';
     while (code.length < 6) { const n = rand(1)[0]; if (n < 248) code += CODE_ALPHA[n % 31]; }   // no bias
@@ -385,6 +391,7 @@ window.TN = (() => {
     const { data: expires, error } = await sb.rpc('create_invite', { p_code: code, p_wrapped: wrapped });
     if (error) throw new TNError('Could not make an invite. Check your connection.');
     const link = `${location.origin}${location.pathname}#join=${code}.${b64u(familyRaw)}`;
+    store(INVITE, { v: 2, familyId: device.familyId, code, expires });
     return { code, link, expires };
   }
   async function makeRecoveryKey() {
@@ -400,7 +407,7 @@ window.TN = (() => {
   async function leaveAndForget() {
     if (sb && online) { const { error } = await sb.rpc('leave_family'); if (error) throw new TNError('Could not leave. Check your connection.'); }
     await lock();
-    try { localStorage.removeItem(DEVICE); localStorage.removeItem(CACHE); } catch (e) {}
+    try { localStorage.removeItem(DEVICE); localStorage.removeItem(CACHE); localStorage.removeItem(INVITE); } catch (e) {}
     device = null;
   }
 

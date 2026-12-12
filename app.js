@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '10';
+  const APP_VERSION = '11';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -402,14 +402,16 @@
 
   /* ================= Invite ================= */
   let invite = null;
-  async function loadInvite() {
+  async function loadInvite(fresh) {
     invite = null;
     $('#inv-code').textContent = '…';
     $('#inv-share').disabled = true;
     $('#inv-copy').disabled = true;
     try {
-      invite = await TN.makeInvite();
+      invite = await TN.makeInvite(fresh);
       $('#inv-code').textContent = invite.code.slice(0, 3) + '-' + invite.code.slice(3);
+      const until = new Date(invite.expires).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      $('#inv-note').textContent = `This code stays the same until it's used. It works once, until ${until}. Give it only to your co-parent: whoever enters it joins your family.`;
       $('#inv-share').disabled = false;
       $('#inv-copy').disabled = false;
     } catch (e) {
@@ -828,12 +830,15 @@
   if ('serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;
+    let updateWaiting = false;
+    const restart = () => { if (reloaded) return; reloaded = true; location.reload(); };
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloaded) return;
-      if (TN.isUnlocked() && current !== 'unlock') return;   // don't interrupt someone mid-use
-      reloaded = true;
-      location.reload();
+      if (TN.isUnlocked() && current !== 'unlock') { updateWaiting = true; toast('Update ready: it applies next time you open TwoNest'); return; }
+      restart();
     });
+    // Phones keep apps running in the background, so apply a waiting update when the app comes back.
+    document.addEventListener('visibilitychange', () => { if (updateWaiting && document.visibilityState === 'visible') restart(); });
     addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
         document.addEventListener('visibilitychange', () => {
