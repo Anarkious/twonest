@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '8';
+  const APP_VERSION = '9';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -113,6 +113,12 @@
   // Opened from an invite link? Read it, then wipe it from the address bar and history.
   let pendingInvite = TN.parseInvite(location.hash);
   if (pendingInvite) history.replaceState(null, '', location.pathname);
+
+  // Chat apps' built-in browsers (Messenger, Facebook, Instagram, Snapchat, TikTok, LINE) can't use passkeys.
+  const inAppBrowser = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Snapchat|musical_ly|BytedanceWebview|TikTok|\bLine\//i.test(navigator.userAgent);
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const inviteLinkAgain = () => pendingInvite ? `${location.origin}${location.pathname}#join=${pendingInvite.code}.${pendingInvite.key}` : location.href;
 
   let secureMode = 'new';   // 'new' | 'join' | 'recover'
   let pendingRecovery = null;
@@ -356,6 +362,11 @@
     }
   }
   $('#sec-go').addEventListener('click', async () => {
+    if (secStage === 'inapp') {
+      try { await navigator.clipboard.writeText(inviteLinkAgain()); toast('Link copied'); }
+      catch (e) { window.prompt('Copy this link:', inviteLinkAgain()); }
+      return;
+    }
     if (secStage === 'idle') { secPrepare(); return; }
     if (secStage === 'busy-failed') { secFinish(); return; }
     if (secStage === 'ready') {
@@ -749,7 +760,22 @@
       $('#sec-lead').textContent = copy[1];
       $('#v-secure .steps').hidden = secureMode !== 'new' || stepDepth === 0;
       $('#v-secure .back').hidden = stepDepth === 0;
+      if (inAppBrowser) {
+        secStage = 'inapp';
+        $('#sec-title').textContent = 'Open this in ' + (isIOS ? 'Safari' : 'Chrome');
+        $('#sec-lead').textContent = "You opened TwoNest inside a chat app's built-in browser, and those can't use your fingerprint.";
+        secStatus(isIOS
+          ? '1. Tap Copy link below.  2. Open TwoNest from your home screen (or open Safari).  3. Tap "I have an invite from my co-parent", paste, and tap Continue.'
+          : '1. Tap Copy link below.  2. Open Chrome, paste it in the address bar, and go.', true);
+        $('#sec-go').disabled = false;
+        $('#sec-go').textContent = 'Copy link';
+        return;
+      }
       if (secStage !== 'busy' && secStage !== 'touch') secPrepare();
+      if (secureMode === 'join' && isIOS && !standalone) {
+        // On iPhone the home-screen app keeps its own storage, separate from Safari.
+        $('#sec-lead').textContent += ' Tip: if TwoNest is on your home screen, copy this link and paste it there instead (I have an invite), so the app is the one that joins.';
+      }
     },
     invite() {
       $('#v-invite .steps').hidden = stepDepth < 3 || secStage !== 'done';
