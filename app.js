@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '23';
+  const APP_VERSION = '24';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -641,7 +641,7 @@
   /* ================= Kid records ================= */
   const kidRecord = (k) => {
     const o = {};
-    for (const f of ['id', 'name', 'parent', 'color', 'birthday', 'school', 'favColor', 'favColorName', 'style', 'created']) if (k[f] != null) o[f] = k[f];
+    for (const f of ['id', 'name', 'parent', 'color', 'birthday', 'school', 'favColor', 'favColorName', 'style', 'bedtime', 'created']) if (k[f] != null) o[f] = k[f];
     for (const f of ['sizes', 'heights', 'loves', 'notes', 'dates']) o[f] = k[f] || [];
     o.kind = 'kid';
     return o;
@@ -1165,7 +1165,7 @@
     $('#k-school').textContent = k.school || '';
     $$('#k-tabs [data-ktab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ktab === ktab)));
     if (ktab === 'height') ktab = 'sizes';
-    $('#k-body').classList.toggle('bodymode', ktab === 'sizes');
+    $('#k-body').classList.toggle('bodymode', ktab === 'sizes' || ktab === 'loves');
     const body = { sizes: kidSizes, loves: kidLoves, notes: kidNotes, wishes: kidWishes }[ktab](k);
     $('#k-body').innerHTML = body;
   }
@@ -1250,30 +1250,146 @@
       onDelete: z ? () => updateKid(kid, (c) => { c.sizes = c.sizes.filter((x) => x.id !== z.id); }) : null
     });
   }
+  // Little pictures for things a kid loves and for wishes, picked by keyword
+  const PICS = [
+    [/dino|t-?rex/i, 'M10 40c0-10 8-16 18-16 6 0 9-6 9-11 0-4 3-6 6-6s6 3 5 7c-1 3-4 4-6 4 0 8-4 14-4 22h-5l-1-6h-8l-1 6h-5l-1-6c-3 0-7 1-7 6z', '', '#7DB26A', ''],
+    [/lego|block|brick|build/i, 'M8 24h40v22H8z', 'M12 16h8v8h-8zM24 16h8v8h-8zM36 16h8v8h-8z', '#E07A9A', '#C9607F'],
+    [/soccer|ball|sport|football|basket/i, 'M28 8a20 20 0 1 0 .1 0z', 'M28 18l8 6-3 9h-10l-3-9z', '#FFFFFF', '#2B2238'],
+    [/space|rocket|planet|star/i, 'M28 6c8 6 11 16 9 28h-18c-2-12 1-22 9-28z', 'M19 34l-6 10 9-4zM37 34l6 10-9-4zM24 36h8l-4 12z', '#5B8FDB', '#9A63E6'],
+    [/truck|car|train|bus|vehicle/i, 'M6 22h28v18H6zM34 28h10l6 8v4H34z', 'M14 44a4 4 0 1 0 .1 0zM40 44a4 4 0 1 0 .1 0z', '#5B8FDB', '#2B2238'],
+    [/draw|art|paint|color|crayon|craft/i, 'M10 44l26-26 6 6-26 26H10z', 'M36 18l4-4 6 6-4 4z', '#9A63E6', '#E07A9A'],
+    [/music|sing|song|piano|guitar|danc/i, 'M22 10l20-4v28a6 6 0 1 1-4-5.6V14l-12 2v22a6 6 0 1 1-4-5.6z', '', '#12A39C', ''],
+    [/book|read|story/i, 'M8 12h18v32H8zM30 12h18v32H30z', 'M26 12h4v32h-4z', '#5B8FDB', '#3F6BAA'],
+    [/shoe|cleat|boot|sneaker/i, 'M6 32h20l4-14h8l2 14 10 4v8H6z', 'M6 40h44v4H6z', '#E07A9A', '#2B2238'],
+    [/coat|jacket|shirt|hoodie|dress|pajama|clothes/i, 'M18 8l10 5 10-5 12 10-8 8v22H14V26l-8-8z', '', '#B07FE8', ''],
+    [/cat|dog|horse|pony|animal|bunny|puppy|kitten/i, 'M16 30a12 10 0 1 0 24 0a12 10 0 1 0-24 0z', 'M14 18a5 5 0 1 0 .1 0zM24 12a5 5 0 1 0 .1 0zM34 12a5 5 0 1 0 .1 0zM43 18a5 5 0 1 0 .1 0z', '#B07FE8', '#B07FE8'],
+    [/./, 'M28 6l6 14 15 1-12 9 4 15-13-8-13 8 4-15-12-9 15-1z', '', '#F2B84B', '']
+  ];
+  const picFor = (text) => PICS.find((p) => p[0].test(text || '')) || PICS[PICS.length - 1];
+  const picSvg = (text, x, y, s) => { const p = picFor(text); return `<g transform="translate(${x} ${y}) scale(${s})"><path d="${p[1]}" fill="${p[3]}" stroke="rgb(0 0 0/.08)" stroke-width="1"/>${p[2] ? `<path d="${p[2]}" fill="${p[4]}"/>` : ''}</g>`; };
+  const wrapText = (t, n) => { const w = String(t || '').split(/\s+/), out = ['']; for (const x of w) { if ((out[out.length - 1] + ' ' + x).trim().length > n && out[out.length - 1]) out.push(x); else out[out.length - 1] = (out[out.length - 1] + ' ' + x).trim(); } return out.slice(0, 4); };
+
+  // Loves: the child's room. Wall = favorite color, shelves = what they love, closet = style, bed = bedtime.
   function kidLoves(k) {
     const fav = okHex(k.favColor);
-    return `<h2 class="ksec">${esc(k.name)} loves right now</h2>
-      <div class="lchips">
-        <button type="button" class="lchip" data-fav>${fav ? `<i style="background:${fav}"></i>` : '<i class="none"></i>'}${esc(k.favColorName || (fav ? 'Favorite color' : 'Favorite color?'))}</button>
-        ${k.loves.map((l, i) => `<button type="button" class="lchip" data-love="${i}">${esc(l)}</button>`).join('')}
-        <button type="button" class="lchip add" data-love-add>+ Add</button>
-      </div>
-      <button type="button" class="stylecard" data-style><span class="sicon">${ICON.size}</span><span><b>Style:</b> ${k.style ? esc(k.style) : 'what they like to wear, what they refuse to wear'}</span></button>`;
+    const SLOTS = [[172, 34], [228, 34], [284, 34], [172, 144], [228, 144], [284, 144]];
+    const shown = k.loves.slice(0, 6);
+    const items = shown.map((l, i) => `<g class="rthing" data-love="${i}" role="button" tabindex="0" aria-label="${esc(l)}">
+        <rect x="${SLOTS[i][0] - 2}" y="${SLOTS[i][1] - 4}" width="60" height="78" fill="transparent"/>${picSvg(l, SLOTS[i][0], SLOTS[i][1], 1)}
+        <rect class="rtag" x="${SLOTS[i][0] - 2}" y="${SLOTS[i][1] + 58}" width="60" height="16" rx="8"/><text class="rlabel" x="${SLOTS[i][0] + 28}" y="${SLOTS[i][1] + 70}" text-anchor="middle">${esc(l.length > 10 ? l.slice(0, 9) + '…' : l)}</text></g>`).join('');
+    const addSlot = shown.length < 6 ? `<g class="rthing" data-love-add role="button" tabindex="0" aria-label="Add something ${esc(k.name)} loves"><rect class="radd" x="${SLOTS[shown.length][0] + 2}" y="${SLOTS[shown.length][1] + 2}" width="52" height="52" rx="14"/><text class="raddp" x="${SLOTS[shown.length][0] + 28}" y="${SLOTS[shown.length][1] + 38}" text-anchor="middle">+</text></g>` : '';
+    const styleLines = wrapText(k.style || 'Tap to add their style', 14), bedLines = wrapText(k.bedtime || 'Tap: what helps them sleep', 22);
+    return `<div class="roomwrap"><svg class="roomsvg" viewBox="0 0 362 500" preserveAspectRatio="xMidYMid meet">
+      <g data-fav role="button" tabindex="0" aria-label="Favorite color: ${esc(k.favColorName || 'not set')}">
+        <rect class="rbase" x="0" y="0" width="362" height="380" rx="22"/><rect x="0" y="0" width="362" height="380" rx="22" fill="${fav || '#C2B6F5'}" opacity="${fav ? 0.35 : 0.18}"/>
+        <rect class="furn" x="22" y="34" width="104" height="96" rx="10"/><rect class="glass" x="30" y="42" width="40" height="80" rx="4"/><rect class="glass" x="78" y="42" width="40" height="80" rx="4"/><circle cx="100" cy="62" r="9" fill="#FFF3C4"/>
+        <rect class="rtag" x="22" y="140" width="${Math.max(120, (k.favColorName || 'Favorite color?').length * 7 + 34)}" height="24" rx="12"/><circle cx="36" cy="152" r="6" fill="${fav || 'none'}" stroke="${fav ? 'none' : 'currentColor'}" stroke-dasharray="2 2"/>
+        <text class="rlabel" x="48" y="156">${esc(k.favColorName || 'Favorite color?')}</text>
+      </g>
+      <rect class="rfloor" x="0" y="380" width="362" height="120" rx="22"/><rect class="rfloor" x="0" y="380" width="362" height="30"/><rect class="furn" x="0" y="376" width="362" height="8"/>
+      <ellipse cx="200" cy="452" rx="130" ry="30" fill="${fav || '#C2B6F5'}" opacity=".35"/>
+      <rect class="furn" x="160" y="96" width="186" height="8" rx="3"/><rect class="furn" x="160" y="206" width="186" height="8" rx="3"/>
+      <g data-style role="button" tabindex="0" aria-label="Style: ${esc(k.style || 'not set')}">
+        <rect class="furn" x="22" y="196" width="112" height="184" rx="8"/><rect class="door" x="30" y="204" width="46" height="168" rx="4"/><rect class="door" x="80" y="204" width="46" height="168" rx="4"/>
+        <g transform="rotate(-3 78 250)"><rect class="paper" x="32" y="218" width="94" height="${30 + styleLines.length * 14}" /><text class="rsmall" x="40" y="232">STYLE</text>
+        ${styleLines.map((l, i) => `<text class="rnote" x="40" y="${248 + i * 14}">${esc(l)}</text>`).join('')}</g>
+      </g>
+      <g data-bed role="button" tabindex="0" aria-label="Bedtime: ${esc(k.bedtime || 'not set')}">
+        <rect class="furn" x="150" y="292" width="200" height="70" rx="16"/><rect x="150" y="300" width="200" height="40" rx="14" fill="${kidColor(k)}" opacity=".45"/>
+        <rect class="furn pillow" x="160" y="282" width="56" height="26" rx="12"/><rect class="furn" x="150" y="358" width="10" height="22"/><rect class="furn" x="340" y="358" width="10" height="22"/>
+        <g transform="rotate(2 300 250)"><rect class="paper" x="222" y="${266 - bedLines.length * 14}" width="124" height="${24 + bedLines.length * 14}"/><text class="rsmall" x="230" y="${280 - bedLines.length * 14}">BEDTIME</text>
+        ${bedLines.map((l, i) => `<text class="rnote" x="230" y="${294 - bedLines.length * 14 + i * 14}">${esc(l)}</text>`).join('')}</g>
+      </g>
+      ${items}${addSlot}
+    </svg></div>
+    ${k.loves.length > 6 ? `<div class="bodyextra">${k.loves.slice(6).map((l, i) => `<button type="button" class="echip" data-love="${i + 6}">${esc(l)}</button>`).join('')}</div>` : ''}`;
   }
-  const NOTE_TYPES = [['allergy', 'Allergy'], ['skip', 'Skip'], ['has', 'Has'], ['note', 'Note']];
+
+  // Notes: a board of sticky notes. The longer one stays up, the more it lifts.
+  const NOTE_TYPES = [['allergy', 'Allergy'], ['skip', 'Skip'], ['has', 'Has'], ['note', 'Good to know']];
+  const NOTE_TAG = { allergy: 'ALLERGY', skip: 'SKIP', has: 'ALREADY HAS', note: 'GOOD TO KNOW' };
+  const noteLift = (n) => { const d = n.at ? (Date.now() - n.at) / 86400000 : 120; return d < 30 ? 0 : d < 90 ? 1 : d < 200 ? 2 : 3; };
+  let pressedNote = null;
   function kidNotes(k) {
     const today = todayStr();
     const next = [...k.dates].filter((d) => d.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
-    return `<h2 class="ksec">Good to know</h2>
-      ${k.notes.map((n) => `<button type="button" class="nrow ${n.type === 'allergy' ? 'alert' : ''}" data-note="${esc(n.id)}"><span class="nbadge ${esc(n.type)}">${esc((NOTE_TYPES.find((t) => t[0] === n.type) || NOTE_TYPES[3])[1])}</span><span>${esc(n.text)}</span></button>`).join('')}
-      <button type="button" class="nrow add" data-note-add>+ Add a note: allergies, things to skip, things they already have</button>
-      ${next ? `<button type="button" class="nrow soon" data-date="${esc(next.id)}"><b>Coming up</b><span>${esc(niceDate(next.date))}: ${esc(next.text)}</span></button>` : ''}`;
+    const order = [...k.notes].sort((a, b) => (a.type === 'allergy' ? -1 : 0) - (b.type === 'allergy' ? -1 : 0));
+    const rot = [-2, 2.5, 3, -3.5, -1, 2, -2.5, 1.5];
+    const notes = order.map((n, i) => {
+      const L = noteLift(n);
+      return `<button type="button" class="snote ${esc(n.type || 'note')} l${L}${pressedNote === n.id ? ' nt-press' : ''}" data-note="${esc(n.id)}" style="--r:${(rot[i % rot.length] * (1 + L * 0.35)).toFixed(1)}deg">
+        <small class="stag">${esc(NOTE_TAG[n.type] || 'GOOD TO KNOW')}</small><span class="stext">${esc(n.text)}</span>
+        <small class="sage">${n.by ? `Put up by ${esc(whoShort(n.by) === 'You' ? 'you' : whoShort(n.by))} · ` : ''}${esc(agoLong(n.at) || 'a while ago')}</small>
+        ${L >= 2 ? '<small class="sask">still true?</small>' : ''}<span class="curl"></span></button>`;
+    }).join('');
+    const soon = next ? `<button type="button" class="snote soon l0" data-date="${esc(next.id)}" style="--r:-1deg"><small class="stag">COMING UP</small><span class="stext">${esc(next.text)}</span><small class="sage">${esc(niceDate(next.date))}</small></button>` : '';
+    return `<div class="board"><div class="boardgrid">${notes}${soon}
+      <button type="button" class="stick" data-note-add>+ Stick a note</button></div></div>
+      <p class="khint center">The longer a note stays up, the more it lifts. Tap one to press it flat.</p>`;
+  }
+  function openNoteSheet(kid, noteId) {
+    const k = kidById(kid), n = k && k.notes.find((x) => x.id === noteId);
+    if (!n) return;
+    openForm({
+      title: (NOTE_TYPES.find((t) => t[0] === n.type) || NOTE_TYPES[3])[1],
+      fields: [], save: 'Still true, press it flat',
+      onSubmit: async () => {
+        pressedNote = n.id;
+        await updateKid(kid, (c) => { const x = c.notes.find((y) => y.id === n.id); if (x) { x.at = Date.now(); x.by = me(); } });
+        setTimeout(() => { pressedNote = null; }, 800);
+        return 'Pressed flat';
+      }
+    });
+    $('#form-body').innerHTML = `<p class="lead">${esc(n.text)}</p><p class="quiet">Put up ${esc(agoLong(n.at) || 'a while ago')}${n.by ? ' by ' + esc(whoShort(n.by) === 'You' ? 'you' : whoShort(n.by)) : ''}.</p>
+      <div class="pair notebtns"><button type="button" class="secondary" data-nedit>Edit</button><button type="button" class="secondary danger" data-ndown>Take it down</button></div>`;
+    $('#form-body [data-nedit]').addEventListener('click', () => closeSheet(() => openNoteForm(kid, noteId)));
+    $('#form-body [data-ndown]').addEventListener('click', () => closeSheet(async () => {
+      const el = $(`#k-body [data-note="${noteId}"]`);
+      if (el) { el.classList.add('nt-fall'); await new Promise((r) => setTimeout(r, 650)); }
+      await updateKid(kid, (c) => { c.notes = c.notes.filter((x) => x.id !== noteId); });
+      toast('Taken down');
+    }));
+  }
+
+  // Wishes: a pile of presents. Open ones sit in open boxes; claimed ones are wrapped in the
+  // color of whoever is getting it (turquoise for you, purple for Promise); bought ones get a bow.
+  let wrappedNow = null;
+  function giftSvg(it) {
+    if (it.status === 'open') {
+      return `<svg viewBox="0 0 96 92" aria-hidden="true"><rect class="gopen" x="14" y="40" width="68" height="48" rx="6"/><rect class="gopen" x="6" y="22" width="56" height="14" rx="4" transform="rotate(-16 34 29)"/>${picSvg(it.title, 32, 46, 0.6)}</svg>`;
+    }
+    const who = it.status === 'bought' ? (it.claimedBy || it.boughtBy) : it.claimedBy;
+    const paper = memberColor(memberById(who) || S.me), lid = shade(paper, 0.12);
+    const bow = it.status === 'bought' ? `<g class="gbow"><ellipse cx="38" cy="20" rx="11" ry="7" fill="#FFFFFF"/><ellipse cx="58" cy="20" rx="11" ry="7" fill="#FFFFFF"/><circle cx="48" cy="22" r="5" fill="${lid}"/></g><circle cx="84" cy="80" r="11" fill="#FFFFFF"/><path d="M79 80l4 4 7-8" stroke="#12A39C" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+    return `<svg viewBox="0 0 96 92" aria-hidden="true"><rect x="12" y="38" width="72" height="50" rx="6" fill="${paper}"/><rect x="8" y="26" width="80" height="16" rx="5" fill="${lid}"/><rect x="43" y="26" width="10" height="62" fill="#FFFFFF"/><path d="M20 50h56M20 66h56" stroke="rgb(255 255 255/.25)" stroke-width="4"/>${bow}</svg>`;
   }
   function kidWishes(k) {
     const list = S.items.filter((it) => it.kidId === k.id).sort((a, b) => (a.status === 'bought') - (b.status === 'bought') || byDue(a, b));
-    return `<h2 class="ksec">${esc(k.name)}'s wishes</h2>
-      ${list.map((it) => wishRow(it, false)).join('') || `<p class="khint">Nothing on ${esc(k.name)}'s list yet.</p>`}
+    const other = S.members.find((m) => m.id !== me());
+    const key = `<div class="gkey"><span><i style="background:${memberColor(S.me)}"></i>You're getting it</span>${other ? `<span><i style="background:${memberColor(other)}"></i>${esc(other.name)} is</span>` : ''}<span><i class="dash"></i>Open</span></div>`;
+    const gifts = list.map((it) => {
+      const sub = it.status === 'open' ? (it.note || (it.by ? 'by ' + niceDate(it.by) : 'tap to take it')) : it.status === 'bought' ? (it.boughtBy === me() ? 'You bought it' : `${labelOf(it.boughtBy || it.claimedBy)} bought it`) : it.status === 'mine' ? "You're getting it" : `${(memberById(it.claimedBy) || {}).name || labelOf(it.claimedBy)} is getting it`;
+      const bits = wrappedNow === it.id ? Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2, d = 44 + (i % 3) * 10; return `<i class="gbit" style="background:${[memberColor(S.me), '#C2B6F5', '#3FD0C6', '#E07A9A', '#9A63E6'][i % 5]};--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d)}px"></i>`; }).join('') : '';
+      return `<button type="button" class="gift ${it.status}" data-gift="${esc(it.id)}"><span class="gbox${wrappedNow === it.id ? ' gf-wrap' : ''}">${giftSvg(it)}${bits}</span>
+        <b>${esc(it.title)}</b><small>${esc(sub)}</small></button>`;
+    }).join('');
+    return `${key}<div class="gifts">${gifts || `<p class="khint center">Nothing on ${esc(k.name)}'s list yet.</p>`}</div>
       <button type="button" class="primary kidbtn" data-wish-add>Add a wish for ${esc(k.name)}</button>`;
+  }
+  async function wrapGift(id) {
+    wrappedNow = id;
+    buzz([10, 40, 14]);
+    await changeStatus(id, 'mine');
+    setTimeout(() => { wrappedNow = null; }, 1000);
+    toast('Wrapped in your color. ' + ((S.members.find((m) => m.id !== me()) || {}).name || 'Your co-parent') + ' can see it.');
+  }
+  function openBedForm(kid) {
+    const k = kidById(kid);
+    openForm({
+      title: 'Bedtime',
+      fields: [{ id: 'bed', label: 'What helps them sleep, at either home', type: 'textarea', value: k.bedtime || '', max: 160, placeholder: 'Bun-bun, a story first, door open a crack' }],
+      onSubmit: async (v) => { await updateKid(kid, (c) => { c.bedtime = v.bed; }); }
+    });
   }
   function wishRow(it, withKid) {
     const k = kidById(it.kidId);
@@ -1298,7 +1414,9 @@
     if ((el = t.closest('[data-love]'))) return openLoveForm(k.id, +el.dataset.love);
     if (t.closest('[data-love-add]')) return openLoveForm(k.id, null);
     if (t.closest('[data-style]')) return openStyleForm(k.id);
-    if ((el = t.closest('[data-note]'))) return openNoteForm(k.id, el.dataset.note);
+    if ((el = t.closest('[data-note]'))) return openNoteSheet(k.id, el.dataset.note);
+    if (t.closest('[data-bed]')) return openBedForm(k.id);
+    if ((el = t.closest('[data-gift]'))) { const it = S.items.find((x) => x.id === el.dataset.gift); if (it && it.status === 'open') return wrapGift(it.id); return openItem(el.dataset.gift); }
     if (t.closest('[data-note-add]')) return openNoteForm(k.id, null);
     if ((el = t.closest('[data-date]'))) return openDateForm(k.id, el.dataset.date);
     if (t.closest('[data-wish-add]')) return openAdd(k.id);
@@ -1416,10 +1534,12 @@
   function openLoveForm(kid, i) {
     const k = kidById(kid), cur = i != null ? k.loves[i] : null;
     openForm({
-      title: cur ? 'Change or remove' : `What does ${k.name} love right now?`,
-      fields: [{ id: 'love', label: 'Something they love', type: 'text', value: cur || '', max: 40, placeholder: 'Dinosaurs, mac and cheese, horses' }],
+      title: cur ? 'Change or remove' : `What is ${k.name} into?`,
+      fields: (cur ? [] : [{ id: 'pick', label: 'It goes on their shelf', type: 'chips', value: '', options: ['Dinosaurs', 'Legos', 'Soccer', 'Space', 'Trucks', 'Drawing', 'Music', 'Animals', 'Books'].filter((x) => !k.loves.includes(x)).map((x) => [x, x]) }])
+        .concat([{ id: 'love', label: cur ? 'Something they love' : 'Or type it', type: 'text', value: cur || '', max: 40, placeholder: 'Mac and cheese, horses' }]),
       onSubmit: async (v) => {
-        if (!v.love) { toast('Type something they love'); return false; }
+        v.love = v.love || v.pick || '';
+        if (!v.love) { toast('Pick or type something they love'); return false; }
         await updateKid(kid, (c) => { if (cur != null) c.loves[i] = v.love; else c.loves.push(v.love); });
         if (cur == null) await logEvent('profile', v.love, kid);
       },
@@ -1561,7 +1681,7 @@
     const b = e.target.closest('.wrow'); if (b) openItem(b.dataset.id);
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && (e.target.classList.contains('wrow') || (e.target.matches && e.target.matches('svg [data-part], svg [data-height-add]')))) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && (e.target.classList.contains('wrow') || (e.target.matches && e.target.matches('svg [data-part], svg [data-height-add], svg [data-love], svg [data-love-add], svg [data-fav], svg [data-style], svg [data-bed]')))) {
       e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     }
   });

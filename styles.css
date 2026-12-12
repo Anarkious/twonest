@@ -585,3 +585,74 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .echip{min-height:40px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:4px 12px;font-size:14px;font-weight:700}
 .echip b{font-family:Fredoka,Nunito,sans-serif;font-weight:600}
 .echip.add{border-style:dashed;border-color:var(--path);color:var(--kid-deep);font-weight:800}
+
+/* Loves: the child's room */
+.roomwrap{flex:1;min-height:0;display:flex}
+.roomsvg{width:100%;height:100%;font-family:Nunito,system-ui,sans-serif;--furn:#FFFFFF}
+@media (prefers-color-scheme: dark){.roomsvg{--furn:#3A3150}}
+.roomsvg [data-fav],.roomsvg [data-style],.roomsvg [data-bed],.roomsvg .rthing{cursor:pointer}
+.roomsvg .rbase{fill:var(--card)}
+.roomsvg .rfloor{fill:var(--lav)}
+.roomsvg .furn{fill:var(--furn)}
+.roomsvg .pillow{stroke:var(--line);stroke-width:2}
+.roomsvg .glass{fill:#DDEBFB}
+.roomsvg .door{fill:var(--bg)}
+.roomsvg .paper{fill:#FFFFFF;filter:drop-shadow(0 2px 3px rgb(43 34 56/.15))}
+.roomsvg .rsmall{font-size:9px;font-weight:800;letter-spacing:.06em;fill:#6B4FBF}
+.roomsvg .rnote{font-size:11px;font-weight:700;fill:#2B2238}
+.roomsvg .rtag{fill:rgb(255 255 255/.85)}
+.roomsvg .rlabel{font-size:11px;font-weight:800;fill:#2B2238}
+.roomsvg [data-fav]{color:var(--muted)}
+.roomsvg .radd{fill:rgb(255 255 255/.5);stroke:var(--kid-mid);stroke-width:2;stroke-dasharray:5 4}
+.roomsvg .raddp{font-size:28px;font-weight:600;fill:var(--kid-deep)}
+.roomsvg .rthing:active{opacity:.75}
+
+/* Notes: a board of sticky notes that lift with age */
+.board{flex:1;min-height:0;border-radius:22px;background:#F1EEFB;border:6px solid var(--card);box-shadow:inset 0 0 0 2px var(--line);background-image:radial-gradient(#DCD5F5 1px,transparent 1.2px);background-size:14px 14px;padding:16px 10px 12px;overflow-y:auto}
+@media (prefers-color-scheme: dark){.board{background-color:#2A2542;background-image:radial-gradient(#3A3358 1px,transparent 1.2px)}}
+.boardgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;align-items:start}
+.snote{position:relative;text-align:left;border:0;border-radius:3px 3px 6px 6px;padding:22px 11px 11px;min-height:112px;font-size:14px;line-height:1.3;color:#2B2238;display:flex;flex-direction:column;gap:3px;transform-origin:50% 0;transform:perspective(600px) rotate(var(--r)) rotateX(0deg);box-shadow:0 2px 3px rgb(43 34 56/.12);transition:transform .6s cubic-bezier(.3,1.5,.5,1),box-shadow .6s ease}
+.snote::before{content:"";position:absolute;left:50%;top:-8px;width:56px;height:18px;margin-left:-28px;background:rgb(255 255 255/.6);border:1px solid rgb(0 0 0/.05);transform:rotate(-3deg)}
+.snote.l1{transform:perspective(600px) rotate(var(--r)) rotateX(10deg);box-shadow:0 6px 8px rgb(43 34 56/.14)}
+.snote.l2{transform:perspective(600px) rotate(var(--r)) rotateX(20deg);box-shadow:0 11px 12px rgb(43 34 56/.16)}
+.snote.l3{transform:perspective(600px) rotate(var(--r)) rotateX(30deg);box-shadow:0 16px 16px rgb(43 34 56/.18)}
+.snote .curl{position:absolute;right:0;bottom:0;width:0;height:0}
+.snote.l2 .curl{width:22px;height:22px;background:linear-gradient(135deg,transparent 50%,rgb(0 0 0/.08) 50%,rgb(255 255 255/.7) 62%);border-radius:0 0 6px 0}
+.snote.l3 .curl{width:34px;height:34px;background:linear-gradient(135deg,transparent 50%,rgb(0 0 0/.1) 50%,rgb(255 255 255/.75) 64%);border-radius:0 0 6px 0}
+.snote.allergy{background:#FFD9D6;color:#7A1E14}.snote.allergy .stag{color:#A1271B}
+.snote.note{background:#DCE8FB;color:#1F3A66}.snote.note .stag{color:#3F6BAA}
+.snote.skip{background:#E6DEFC;color:#3B2A6E}.snote.skip .stag{color:#6B4FBF}
+.snote.has{background:#CFF3EE;color:#0F4E4A}.snote.has .stag{color:#0E7C77}
+.snote.soon{background:#FFFFFF}.snote.soon .stag{color:#12A39C}
+.stag{font-size:11px;font-weight:800;letter-spacing:.06em}
+.stext{font-weight:700}
+.sage{font-size:11px;font-weight:700;opacity:.65;margin-top:4px}
+.sask{align-self:flex-start;font-size:11px;font-weight:800;color:#6B4FBF;background:rgb(255 255 255/.7);border-radius:8px;padding:2px 7px}
+.stick{grid-column:1/-1;justify-self:end;min-height:48px;padding:0 16px;border:2px dashed var(--path);border-radius:16px;background:rgb(255 255 255/.75);color:var(--kid-deep);font-size:15px;font-weight:800}
+.nt-fall{animation:ntFall .65s cubic-bezier(.5,0,.8,.4) forwards}
+@keyframes ntFall{to{transform:translateY(400px) rotate(28deg);opacity:0}}
+.nt-press{animation:ntPress .6s cubic-bezier(.3,1.5,.5,1)}
+@keyframes ntPress{0%{scale:1.05}40%{scale:.96}100%{scale:1}}
+.khint.center{text-align:center}
+.notebtns{margin-top:4px}
+.secondary.danger{color:var(--danger)}
+
+/* Wishes: a pile of presents */
+.gkey{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;font-weight:800;color:var(--muted)}
+.gkey span{display:flex;align-items:center;gap:5px}
+.gkey i{width:12px;height:12px;border-radius:3px}.gkey i.dash{border:2px dashed var(--path)}
+.gifts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px;background:var(--lav);border-radius:22px;padding:14px 8px;background-image:linear-gradient(transparent calc(100% - 6px),var(--line) calc(100% - 6px));background-size:100% 152px}
+.gift{border:0;background:none;padding:0;color:var(--ink);display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px}
+.gift b{font-size:13px;line-height:1.2}
+.gift small{font-size:11px;font-weight:800;color:var(--muted)}
+.gift.mine small{color:var(--brand)}
+.gbox{position:relative;width:92px;height:88px}
+.gbox svg{width:100%;height:100%;overflow:visible}
+.gopen{fill:var(--card);stroke:var(--path);stroke-width:2;stroke-dasharray:5 4}
+.gbow{transform-origin:48px 24px;animation:gfBow .5s cubic-bezier(.3,1.7,.5,1) both}
+.gf-wrap{animation:gfWrap .7s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes gfWrap{0%{transform:scale(1)}25%{transform:scale(.82) rotate(-6deg)}55%{transform:scale(1.14) rotate(4deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes gfBow{0%{transform:scale(0)}100%{transform:scale(1)}}
+.gbit{position:absolute;left:42px;top:38px;width:8px;height:8px;border-radius:2px;animation:gfBit .8s ease-out .25s both}
+@keyframes gfBit{0%{transform:translate(0,0) scale(.4);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(200deg);opacity:0}}
+@media (prefers-reduced-motion: reduce){.snote,.nt-press,.nt-fall,.gf-wrap,.gbow,.gbit{animation:none;transition:none}}
