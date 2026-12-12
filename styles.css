@@ -534,3 +534,18 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .treeadd{flex:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
 .addbud{min-height:52px;border:2px dashed var(--path);border-radius:18px;background:var(--card);color:var(--brand);font-size:15px;font-weight:800;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .addbud:active{transform:scale(.97)}
+
+/* The grip on the left of the family screen */
+.fam{padding-left:28px}
+.fam .tree{flex:var(--tg,.5) 1 0;min-height:0;opacity:var(--to,1)}
+.fam .ktiles{flex:var(--kg,.5) 1 0;opacity:var(--ko,1)}
+.fam.snapping .tree,.fam.snapping .ktiles{transition:flex-grow .38s cubic-bezier(.3,1.1,.4,1),opacity .3s ease,padding .3s ease}
+.fam.tree-gone .tree{padding-top:0;padding-bottom:0;pointer-events:none}
+.fam.tiles-gone .ktiles{pointer-events:none}
+.fam.tree-gone .tree *,.fam.tiles-gone .ktiles *{visibility:hidden}
+.splitbar{position:absolute;left:2px;width:24px;z-index:2;touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+.splitbar::before{content:"";position:absolute;left:11px;top:6px;bottom:6px;width:2px;border-radius:1px;background:var(--line)}
+.splitthumb{position:absolute;left:5px;width:14px;height:64px;border-radius:7px;background:var(--path);top:calc(var(--f,.5) * (100% - 64px));box-shadow:0 1px 4px rgb(0 0 0/.12);transition:top .38s cubic-bezier(.3,1.1,.4,1),background .2s,transform .2s}
+.splitthumb::after{content:"";position:absolute;left:4px;right:4px;top:26px;height:12px;background:repeating-linear-gradient(to bottom,rgb(255 255 255/.85) 0 2px,transparent 2px 5px)}
+.splitbar.dragging .splitthumb{transition:none;background:var(--brand);transform:scaleX(1.15)}
+.splitbar:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:12px}

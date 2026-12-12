@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '18';
+  const APP_VERSION = '19';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -728,7 +728,7 @@
 
   // Runs whenever the family screen is drawn: play a heart's arrival or its goodbye.
   function checkHearts() {
-    if (current !== 'home' || document.visibilityState !== 'visible' || !TN.isUnlocked()) return;
+    if (current !== 'home' || document.visibilityState !== 'visible' || !TN.isUnlocked() || split === 0) return;
     const h = heartFor(me());
     if (!h) return;
     const g = circleGeo(me());
@@ -764,7 +764,7 @@
   function kidTiles() {
     const kids = S.kids;
     if (!kids.length) return '';
-    const MAX = 3;
+    const MAX = split === 0 ? 8 : 3;
     const rowsHtml = (rows, empty) => {
       if (!rows.length) return `<span class="tempty">${esc(empty)}</span>`;
       const shown = rows.slice(0, MAX).map((r) => `<span class="trow"><i style="background:${r.c}"></i><b>${esc(r.name)}</b><em class="${r.flag ? 'flag' : ''}">${esc(r.val)}</em></span>`).join('');
@@ -814,8 +814,97 @@
       <header class="fhead"><div><span class="fdate">${esc(date)}</span><h1>Our family</h1></div>${pill}</header>
       ${treeHtml(false)}
       <section class="ktiles" aria-label="About the kids">${kidTiles()}</section>`;
-    requestAnimationFrame(() => { fitHome(); drawTreeLines('#home'); checkHearts(); });
+    applySplit(split, false);
+    requestAnimationFrame(() => { fitHome(); placeSplitbar(); drawTreeLines('#home'); checkHearts(); });
   }
+
+  /* ---------- The grip on the left: chart full / half and half / tiles full ---------- */
+  // 0 = tiles fill the screen, 0.5 = half and half, 1 = the family chart fills the screen.
+  // Stiff on purpose: it ignores taps and small brushes, but a quick flick goes end to end.
+  const SPLITS = [0, 0.5, 1];
+  const SPLIT_TEXT = ['Kid tiles full screen', 'Half and half', 'Family chart full screen'];
+  let split = SPLITS.includes(+localStorage.getItem('twonest:split')) && localStorage.getItem('twonest:split') !== null ? +localStorage.getItem('twonest:split') : 0.5;
+  function applySplit(f, animate) {
+    const home = $('#home');
+    home.classList.toggle('snapping', !!animate);
+    home.style.setProperty('--tg', f.toFixed(3));
+    home.style.setProperty('--kg', (1 - f).toFixed(3));
+    home.style.setProperty('--to', Math.min(1, f * 5).toFixed(3));
+    home.style.setProperty('--ko', Math.min(1, (1 - f) * 5).toFixed(3));
+    home.classList.toggle('tree-gone', f < 0.02);
+    home.classList.toggle('tiles-gone', f > 0.98);
+    const bar = $('#splitbar');
+    bar.style.setProperty('--f', f.toFixed(3));
+    const i = SPLITS.indexOf(f);
+    if (i >= 0) { bar.setAttribute('aria-valuenow', String(i)); bar.setAttribute('aria-valuetext', SPLIT_TEXT[i]); }
+  }
+  function placeSplitbar() {
+    const tree = $('#home .tree'), tiles = $('#home .ktiles'), bar = $('#splitbar');
+    if (!tree || !tiles) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const host = $('#v-home').getBoundingClientRect();
+    const top = tree.getBoundingClientRect().top, bottom = Math.max(tree.getBoundingClientRect().bottom, tiles.getBoundingClientRect().bottom);
+    if (!bottom) return;
+    bar.style.top = (top - host.top) + 'px';
+    bar.style.height = (bottom - top) + 'px';
+  }
+  function followLayout(ms) {
+    const end = performance.now() + ms;
+    const step = () => { fitHome(); drawTreeLines('#home'); if (performance.now() < end) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  function snapTo(f) {
+    const was = split;
+    split = f;
+    localStorage.setItem('twonest:split', String(f));
+    applySplit(f, true);
+    followLayout(420);
+    setTimeout(() => {
+      $('#home').classList.remove('snapping');
+      if ((was === 0) !== (f === 0)) drawHome();   // more rows per tile when the tiles fill the screen
+      else { fitHome(); drawTreeLines('#home'); checkHearts(); }
+    }, 400);
+    if (f !== was) buzz(8);
+  }
+  (() => {
+    const bar = $('#splitbar');
+    const DEAD = 18;            // finger must travel this far before the grip moves
+    let drag = null;
+    bar.addEventListener('pointerdown', (e) => {
+      const r = bar.getBoundingClientRect();
+      drag = { y0: e.clientY, f0: split, range: Math.max(120, r.height - 64), on: false, f: split, samples: [[e.timeStamp, e.clientY]] };
+      try { bar.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dy = e.clientY - drag.y0;
+      drag.samples.push([e.timeStamp, e.clientY]);
+      if (drag.samples.length > 6) drag.samples.shift();
+      if (!drag.on) { if (Math.abs(dy) < DEAD) return; drag.on = true; bar.classList.add('dragging'); }
+      const eff = dy - Math.sign(dy) * DEAD;
+      drag.f = Math.max(0, Math.min(1, drag.f0 + eff / drag.range));
+      applySplit(drag.f, false);
+      fitHome(); drawTreeLines('#home');
+    });
+    const end = () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      bar.classList.remove('dragging');
+      if (!d.on) return;        // a tap or a brush: nothing moves
+      const [t1, y1] = d.samples[0], [t2, y2] = d.samples[d.samples.length - 1];
+      const v = t2 > t1 ? (y2 - y1) / (t2 - t1) / d.range : 0;   // fraction per ms
+      const projected = d.f + v * 180;
+      const target = SPLITS.reduce((best, s) => (Math.abs(s - projected) < Math.abs(best - projected) ? s : best), 0.5);
+      snapTo(target);
+    };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+    bar.addEventListener('keydown', (e) => {
+      const i = SPLITS.indexOf(split);
+      if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); snapTo(SPLITS[i - 1]); }
+      if (e.key === 'ArrowDown' && i < 2) { e.preventDefault(); snapTo(SPLITS[i + 1]); }
+    });
+  })();
   // The family chart. edit=true is the Edit family tree screen: everyone is tappable to edit.
   function treeHtml(edit) {
     const others = S.members.filter((m) => m.id !== me());
@@ -894,7 +983,7 @@
     svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
     svg.innerHTML = `<path d="${d.join(' ')}"/>` + (solo.length ? `<path class="solo" d="${solo.join(' ')}"/>` : '');
   }
-  addEventListener('resize', () => { if (current === 'home') drawTreeLines('#home'); if (current === 'tree') drawTreeLines('#treeedit'); });
+  addEventListener('resize', () => { if (current === 'home') { fitHome(); placeSplitbar(); drawTreeLines('#home'); } if (current === 'tree') drawTreeLines('#treeedit'); });
 
   /* ================= Edit family tree ================= */
   function openTreeEdit() {
