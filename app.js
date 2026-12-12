@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '22';
+  const APP_VERSION = '23';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1164,37 +1164,91 @@
     $('#k-age').textContent = [a != null ? String(a) : '', nb ? (nb.days === 0 ? 'birthday today!' : `turns ${nb.turns} in ${plural(nb.days, 'day', 'days')}`) : 'add a birthday'].filter(Boolean).join(' · ');
     $('#k-school').textContent = k.school || '';
     $$('#k-tabs [data-ktab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ktab === ktab)));
-    const body = { sizes: kidSizes, height: kidHeight, loves: kidLoves, notes: kidNotes, wishes: kidWishes }[ktab](k);
+    if (ktab === 'height') ktab = 'sizes';
+    $('#k-body').classList.toggle('bodymode', ktab === 'sizes');
+    const body = { sizes: kidSizes, loves: kidLoves, notes: kidNotes, wishes: kidWishes }[ktab](k);
     $('#k-body').innerHTML = body;
   }
+  // Sizes: the child's body, with each size by the part it fits, and a door-frame ruler for height.
+  const BODY_PARTS = [
+    { id: 'hat', noun: 'hat', label: 'Hat', save: 'Hat', names: ['hat', 'cap'], choices: ['XS', 'S', 'M', 'L', '48 cm', '50 cm', '52 cm', '54 cm'], x: 182, y: 4, line: 'M158 40 L182 26' },
+    { id: 'shirt', noun: 'shirt', label: 'Shirt', save: 'Shirts', names: ['shirt', 'shirts', 'top', 'tops', 'clothes', 'clothing'], choices: ['4T', '5T', '6', '7', '8', '10', 'S', 'M'], x: 6, y: 108, line: 'M100 140 L86 134' },
+    { id: 'jacket', noun: 'jacket', label: 'Jacket', save: 'Jacket', names: ['jacket', 'coat'], choices: ['4T', '5T', '6', '7', '8', '10', 'S', 'M'], x: 190, y: 140, line: 'M164 162 L190 162' },
+    { id: 'gloves', noun: 'glove', label: 'Gloves', save: 'Gloves', names: ['gloves', 'mittens'], choices: ['XS', 'S', 'M', 'L', '2-4', '4-6', '6-8', '8-10'], x: 6, y: 272, line: 'M58 242 L44 272' },
+    { id: 'pants', noun: 'pant', label: 'Pants', save: 'Pants', names: ['pants', 'jeans', 'bottoms'], choices: ['4T', '5T', '5', '5 slim', '6', '7', '8', '10'], x: 190, y: 296, line: 'M158 320 L190 320' },
+    { id: 'shoes', noun: 'shoe', label: 'Shoes', save: 'Shoes', names: ['shoes', 'shoe'], choices: ['10', '11', '12', '13', '1', '2', '3', '4'], x: 74, y: 466, line: '' }
+  ];
+  const partSize = (k, part) => k.sizes.find((z) => part.names.includes((z.label || '').toLowerCase()));
   function kidSizes(k) {
-    const tiles = k.sizes.map((z) => {
-      const stale = Date.now() - (z.at || 0) > STALE;
-      return `<button type="button" class="stile ${stale ? 'stale' : ''}" data-size="${esc(z.id)}"><small>${esc(z.label)}${stale ? ' · check soon' : ''}</small><b>${esc(z.value || '?')}</b><em>${z.by ? esc(whoShort(z.by)) + ' · ' : ''}${esc(agoLong(z.at))}</em></button>`;
-    }).join('');
-    return `<h2 class="ksec">Sizes right now</h2>
-      <div class="sgrid">${tiles}<button type="button" class="stile add" data-size-add>+ Add a size</button></div>
-      <p class="khint">Tap a size to update it. Both homes see the change right away.</p>`;
+    const c = kidColor(k), dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const skin = dark ? shade(c, 0.1) : tint(c, 0.6), top = dark ? shade(c, 0.25) : tint(c, 0.25), legs = dark ? shade(c, 0.45) : shade(c, 0.2);
+    // Door frame: scale it so the figure is exactly as tall as the latest mark
+    const marks = [...k.heights].sort((a, b) => a.at - b.at), last = marks[marks.length - 1], prev = marks.length > 1 ? marks[marks.length - 2] : null;
+    const FLOOR = 452, HEAD = 26, PPI = (FLOOR - HEAD) / (last ? last.in : 44);
+    const yOf = (inch) => FLOOR - inch * PPI;
+    let ticks = '', labels = '';
+    for (let n = 1; yOf(n) > 22; n++) {
+      ticks += `<line x1="302" x2="${n % 12 === 0 ? 330 : n % 2 === 0 ? 316 : 310}" y1="${yOf(n).toFixed(1)}" y2="${yOf(n).toFixed(1)}"/>`;
+      if (n % 12 === 0) labels += `<text x="318" y="${(yOf(n) + 4).toFixed(1)}">${n / 12} ft</text>`;
+    }
+    const markLines = last ? `${prev ? `<line class="mprev" x1="294" x2="352" y1="${yOf(prev.in).toFixed(1)}" y2="${yOf(prev.in).toFixed(1)}"/>` : ''}
+      <line class="mreach" x1="170" x2="352" y1="${HEAD}" y2="${HEAD}"/><line class="mlast" x1="294" x2="352" y1="${HEAD}" y2="${HEAD}"/>` : '';
+    const diff = last && prev ? Math.round((last.in - prev.in) * 4) / 4 : 0;
+    const sub = !last ? 'Tap to add a height mark' : diff > 0 ? `up ${fmtIn(diff).replace(' in', '')} since ${monthShort(prev.at)}` : agoLong(last.at);
+    const pill = (p) => {
+      const z = partSize(k, p), empty = !z || !z.value, stale = z && Date.now() - (z.at || 0) > STALE;
+      const lab = p.label + (stale && !empty ? ' · check?' : ''), val = empty ? '+ add' : z.value;
+      const w = Math.max(76, Math.max(lab.length * 6.6, val.length * 10.5) + 22);
+      return `<g class="bpill ${empty ? 'empty' : stale ? 'stale' : ''}" data-part="${p.id}" role="button" tabindex="0" aria-label="${esc(p.label)} size: ${esc(empty ? 'not set' : z.value)}">
+        <rect x="${p.x}" y="${p.y}" width="${w.toFixed(0)}" height="44" rx="14"/>
+        <text class="bl" x="${p.x + 11}" y="${p.y + 16}">${esc(lab)}</text><text class="bv" x="${p.x + 11}" y="${p.y + 36}">${esc(val)}</text></g>`;
+    };
+    const known = new Set(BODY_PARTS.map((p) => partSize(k, p)).filter(Boolean).map((z) => z.id));
+    const extras = k.sizes.filter((z) => !known.has(z.id));
+    return `<div class="bodywrap"><svg class="bodysvg" viewBox="0 0 390 516" preserveAspectRatio="xMidYMid meet" style="--kc:${c}">
+      <rect class="floor" x="20" y="452" width="350" height="4" rx="2"/>
+      <g class="links">${BODY_PARTS.map((p) => p.line ? `<path d="${p.line}"/>` : '').join('')}</g>
+      <g class="fig">
+        <g data-part="hat"><circle cx="128" cy="62" r="36" fill="${skin}"/><path d="M92 54 a36 32 0 0 1 72 0 z" fill="${c}"/></g>
+        <circle cx="116" cy="66" r="3.5" class="face"/><circle cx="140" cy="66" r="3.5" class="face"/><path d="M118 80 q10 8 20 0" class="smile"/>
+        <g data-part="gloves"><circle cx="64" cy="226" r="14" fill="${skin}"/><circle cx="192" cy="226" r="14" fill="${skin}"/></g>
+        <g data-part="pants" fill="${legs}"><rect x="98" y="206" width="28" height="226" rx="14"/><rect x="130" y="206" width="28" height="226" rx="14"/><rect x="98" y="206" width="60" height="40" rx="12"/></g>
+        <g data-part="jacket"><path d="M96 124 L66 210 M160 124 L190 210" stroke="${top}" stroke-width="22" stroke-linecap="round"/></g>
+        <g data-part="shirt"><rect x="92" y="104" width="72" height="118" rx="30" fill="${top}"/></g>
+        <g data-part="shoes" class="shoes"><ellipse cx="106" cy="440" rx="24" ry="12"/><ellipse cx="152" cy="440" rx="24" ry="12"/></g>
+      </g>
+      <g class="ruler" data-height-add role="button" tabindex="0" aria-label="Height: ${esc(last ? fmtIn(last.in) : 'not set')}. Add a mark">
+        <rect class="frame" x="292" y="20" width="44" height="434" rx="8"/><rect class="post" x="292" y="20" width="10" height="434" rx="4"/>
+        <g class="ticks">${ticks}</g><g class="tlabels">${labels}</g>${markLines}
+        <text class="hbig" x="378" y="490" text-anchor="end">${esc(last ? fmtIn(last.in) : '+ height')}</text>
+        <text class="hsub" x="378" y="508" text-anchor="end">${esc(sub)}</text>
+      </g>
+      ${BODY_PARTS.map(pill).join('')}
+    </svg></div>
+    <div class="bodyextra">${extras.map((z) => `<button type="button" class="echip" data-size="${esc(z.id)}">${esc(z.label)} <b>${esc(z.value || '?')}</b></button>`).join('')}<button type="button" class="echip add" data-size-add>+ More sizes</button></div>`;
   }
-  function kidHeight(k) {
-    const marks = [...k.heights].sort((a, b) => a.at - b.at);
-    if (!marks.length) return `<h2 class="ksec">Growing up</h2><p class="khint">Pencil marks from both homes, like a door frame you share. Add the first one.</p><button type="button" class="primary kidbtn" data-height-add>Add a mark</button>`;
-    const last = marks[marks.length - 1];
-    const ref = [...marks].reverse().find((m) => last.at - m.at > 60 * 86400000) || (marks.length > 1 ? marks[marks.length - 2] : null);
-    const diff = ref ? Math.round((last.in - ref.in) * 4) / 4 : 0;
-    const shown = marks.slice(-4);
-    const hi = Math.max(...shown.map((m) => m.in)) + 1, lo = Math.min(...shown.map((m) => m.in)) - 3;
-    const lines = shown.map((m, i) => {
-      const top = ((hi - m.in) / (hi - lo)) * 100;
-      return `<button type="button" class="mark" data-height="${esc(m.id)}" style="top:${top.toFixed(1)}%;--w:${100 - (shown.length - 1 - i) * 18}%"><span>${esc(monthShort(m.at))} · ${esc(whoShort(m.by))}</span></button>`;
-    }).join('');
-    return `<div class="hwrap">
-      <div class="hinfo"><h2 class="ksec">Growing up</h2><p class="khint">Pencil marks from both homes.</p>
-        <b class="hbig">${esc(fmtIn(last.in))}</b>
-        <span class="hdelta">${ref && diff > 0 ? `up ${esc(fmtIn(diff).replace(' in', ''))} in since ${esc(monthShort(ref.at))}` : esc(agoLong(last.at))}</span>
-        <button type="button" class="primary kidbtn" data-height-add>Add a mark</button></div>
-      <div class="door" role="img" aria-label="Height marks">${lines}<small class="floor">floor</small></div>
-    </div>`;
+  function openPartForm(kid, partId) {
+    const k = kidById(kid), p = BODY_PARTS.find((x) => x.id === partId), z = partSize(k, p);
+    const cur = z ? z.value : '';
+    const ago = z && z.at ? `Set by ${z.by ? (z.by === me() ? 'you' : labelOf(z.by)) : 'you'} · ${agoLong(z.at)}` : 'Not set yet';
+    openForm({
+      title: `${k.name}'s ${p.noun} size`,
+      fields: [
+        { id: 'pick', label: ago, type: 'chips', value: p.choices.includes(cur) ? cur : '', options: p.choices.map((v) => [v, v]) },
+        { id: 'other', label: 'Or type it', type: 'text', value: p.choices.includes(cur) ? '' : cur, max: 16, placeholder: 'e.g. 13½' }
+      ],
+      onSubmit: async (v) => {
+        const val = v.other || v.pick;
+        if (!val) { toast('Pick or type a size'); return false; }
+        await updateKid(kid, (c) => {
+          const ex = z && c.sizes.find((x) => x.id === z.id);
+          if (ex) Object.assign(ex, { value: val, at: Date.now(), by: me() });
+          else c.sizes.push({ id: 'sz' + uid(), label: p.save, value: val, at: Date.now(), by: me() });
+        });
+        await logEvent('size', `${p.noun} size to ${val}`, kid);
+      },
+      onDelete: z ? () => updateKid(kid, (c) => { c.sizes = c.sizes.filter((x) => x.id !== z.id); }) : null
+    });
   }
   function kidLoves(k) {
     const fav = okHex(k.favColor);
@@ -1235,6 +1289,7 @@
     const t = e.target, k = kidById(kidId);
     if (!k) return;
     let el;
+    if ((el = t.closest('[data-part]'))) return openPartForm(k.id, el.dataset.part);
     if ((el = t.closest('[data-size]'))) return openSizeForm(k.id, el.dataset.size);
     if (t.closest('[data-size-add]')) return openSizeForm(k.id, null);
     if ((el = t.closest('[data-height]'))) return openHeightForm(k.id, el.dataset.height);
@@ -1325,9 +1380,15 @@
     const k = kidById(kid), m = markId && k.heights.find((x) => x.id === markId);
     openForm({
       title: m ? `Height mark from ${monthShort(m.at)}` : `Add a height mark for ${k.name}`,
-      fields: [{ id: 'in', label: 'Height in inches', type: 'number', value: m ? m.in : '', max: 6, placeholder: 'e.g. 43.5' }],
+      fields: (() => {
+        const lastIn = !m && k.heights.length ? [...k.heights].sort((x, y) => x.at - y.at).pop().in : null;
+        const f = [];
+        if (lastIn) f.push({ id: 'pick', label: `Last mark: ${fmtIn(lastIn)}`, type: 'chips', value: '', options: Array.from({ length: 8 }, (_, i) => lastIn - 0.5 + i * 0.5).map((x) => [String(x), fmtIn(x).replace(' in', '')]) });
+        f.push({ id: 'in', label: lastIn ? 'Or type it, in inches' : 'Height in inches', type: 'number', value: m ? m.in : '', max: 6, placeholder: 'e.g. 43.5' });
+        return f;
+      })(),
       onSubmit: async (v) => {
-        const n = parseFloat(v.in.replace(',', '.'));
+        const n = parseFloat(((v.in || v.pick || '') + '').replace(',', '.'));
         if (!(n > 10 && n < 90)) { toast('Type the height in inches, like 43.5'); return false; }
         await updateKid(kid, (c) => {
           const ex = m && c.heights.find((x) => x.id === m.id);
@@ -1500,7 +1561,9 @@
     const b = e.target.closest('.wrow'); if (b) openItem(b.dataset.id);
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('wrow')) { e.preventDefault(); e.target.click(); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && (e.target.classList.contains('wrow') || (e.target.matches && e.target.matches('svg [data-part], svg [data-height-add]')))) {
+      e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
   });
 
   /* ================= Coming up ================= */
