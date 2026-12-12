@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '14';
+  const APP_VERSION = '15';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -8,7 +8,7 @@
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(36).padStart(2, '0')).join('');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const buzz = () => { try { navigator.vibrate && navigator.vibrate(10); } catch (e) {} };
+  const buzz = (p = 10) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
 
   let toastTimer = 0;
   function toast(msg) {
@@ -39,7 +39,7 @@
 
   /* ================= Family data (encrypted and synced by sync.js) ================= */
   // S is rebuilt from the decrypted records whenever anything changes, on either phone.
-  let S = { me: null, members: [], kids: [], items: [], log: [], photos: {} };
+  let S = { me: null, members: [], kids: [], items: [], log: [], photos: {}, hearts: [] };
   const me = () => TN.userId();
   function derive() {
     const all = TN.list();
@@ -52,7 +52,8 @@
       status: it.boughtAt ? 'bought' : it.claimedBy === me() ? 'mine' : it.claimedBy ? 'theirs' : 'open'
     }));
     const log = all.filter((r) => r.kind === 'event').sort((a, b) => b.at - a.at);
-    S = { me: members.find((m) => m.id === me()) || null, members, kids, items, log, photos };
+    const hearts = all.filter((r) => r.kind === 'heart');
+    S = { me: members.find((m) => m.id === me()) || null, members, kids, items, log, photos, hearts };
   }
   // Older kid records had only clothes and shoes; newer ones carry a whole profile.
   function normKid(k) {
@@ -511,6 +512,7 @@
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     if (TN.isUnlocked() && hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) {
       TN.lock();
+      newVisit();
       if (sheetOpen) { sheetOpen = false; $('#sheet').hidden = true; }
       stepDepth = 0;
       history.replaceState({ v: 'unlock' }, '');
@@ -523,16 +525,21 @@
   /* ================= Shared bits for the tabs ================= */
   let filter = 'all';
   // Soft, quiet colors: each child's color shows on their circle and as a light tint on their page.
-  const KID_COLORS = ['#5B7DB1', '#B76E86', '#6E9A6B', '#8A72B8', '#6670B0', '#6C8796', '#9C6E9E', '#5F8D6E'];
-  const KID_COLOR_NAMES = ['Blue', 'Rose', 'Sage', 'Lilac', 'Indigo', 'Slate', 'Mauve', 'Moss'];
-  const OLD_KID_COLORS = ['#C23B22', '#0E7C80', '#6D3BBF', '#2563B8', '#2F7D32', '#B8326E', '#B85500', '#3F3FA8'];
-  const MEMBER_COLORS = ['#2F7F86', '#7B62B0', '#5F7A6A', '#6A6F8A'];
+  const KID_COLORS = ['#5B8FDB', '#E07A9A', '#6FAE5C', '#B07FE8', '#4FA9D6', '#D46FB5', '#E39A57', '#7C83E0'];
+  const KID_COLOR_NAMES = ['Blue', 'Pink', 'Green', 'Lilac', 'Sky', 'Orchid', 'Apricot', 'Periwinkle'];
+  const OLD_KID_COLOR_SETS = [['#C23B22', '#0E7C80', '#6D3BBF', '#2563B8', '#2F7D32', '#B8326E', '#B85500', '#3F3FA8'],
+    ['#5B7DB1', '#B76E86', '#6E9A6B', '#8A72B8', '#6670B0', '#6C8796', '#9C6E9E', '#5F8D6E']];
+  // Each parent keeps one color on both phones: turquoise for Papa/Dad, purple for Mama/Mom.
+  const TURQ = '#1CB5AE', PURPLE = '#9A63E6';
+  const MEMBER_COLORS = [TURQ, PURPLE, '#5B8FDB', '#E07A9A'];
   const FAV_COLORS = [['Red', '#E03131'], ['Orange', '#F76707'], ['Yellow', '#FAB005'], ['Green', '#2F9E44'], ['Blue', '#1C7ED6'],
     ['Purple', '#7048E8'], ['Pink', '#E64980'], ['Black', '#212529'], ['Brown', '#8A5A3C'], ['Gray', '#868E96']];
   const okHex = (c) => (/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : null);
   const okPhoto = (d) => (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d || '') ? d : null);
   const kidColor = (k) => {
-    const c = okHex(k.color), old = c ? OLD_KID_COLORS.indexOf(c.toUpperCase()) : -1;
+    const c = okHex(k.color);
+    let old = -1;
+    for (const set of OLD_KID_COLOR_SETS) if (c && old < 0) old = set.indexOf(c.toUpperCase());
     if (old >= 0) return KID_COLORS[old];
     return c || KID_COLORS[Math.max(0, S.kids.findIndex((x) => x.id === k.id)) % KID_COLORS.length];
   };
@@ -544,7 +551,14 @@
     const n = parseInt(hex.slice(1), 16), mixc = (v) => Math.round(v * (1 - amt));
     return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => mixc(v).toString(16).padStart(2, '0')).join('');
   };
-  const memberColor = (m) => MEMBER_COLORS[Math.max(0, S.members.findIndex((x) => x.id === m.id)) % MEMBER_COLORS.length];
+  const memberColor = (m) => {
+    if (!m) return TURQ;
+    if (okHex(m.color)) return m.color;
+    if (/^(mama|mom|mommy|mum|mummy|mother|ma)$/i.test(m.label || '')) return PURPLE;
+    if (/^(papa|dad|daddy|father|pa|pop)$/i.test(m.label || '')) return TURQ;
+    const ids = S.members.map((x) => x.id).sort();
+    return MEMBER_COLORS[Math.max(0, ids.indexOf(m.id)) % MEMBER_COLORS.length];
+  };
   const kidById = (id) => S.kids.find((x) => x.id === id);
   const kidName = (id) => { const k = kidById(id); return k ? k.name : 'Everyone'; };
   const statusText = (it) => ({
@@ -641,6 +655,110 @@
     await saveKid(copy);
   }
 
+  /* ================= A heart between the two of you ================= */
+  // Tap your co-parent's circle: a heart lands on their corner. It waits for them, appears
+  // when they next open TwoNest, stays for that visit, and flies off and pops on the visit after.
+  // One heart at a time per person. It's an encrypted record like everything else.
+  let visit = uid();                 // a new "visit" each time the app is unlocked
+  const newVisit = () => { visit = uid(); arrived.clear(); };
+  const arrived = new Set();         // hearts whose arrival has played this visit
+  let heartBusy = false;
+  const HEART_PATH = 'M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z';
+  const heartSvg = (c) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HEART_PATH}" fill="${c}"/></svg>`;
+  const memberById = (id) => S.members.find((m) => m.id === id);
+  const heartFor = (to) => S.hearts.find((h) => h.to === to);
+  const heartColor = (h) => memberColor(memberById(h.from));
+  function heartBadgeFor() {
+    const h = heartFor(me());
+    if (!h || !h.seenAt || h.seenVisit !== visit) return '';
+    return `<span class="hbadge" role="img" aria-label="A heart from ${esc((memberById(h.from) || {}).name || 'your co-parent')}">${heartSvg(heartColor(h))}</span>`;
+  }
+  let fxLayer = null;
+  function fx(html, ms) {
+    if (!fxLayer) { fxLayer = document.createElement('div'); fxLayer.className = 'fx'; document.body.appendChild(fxLayer); }
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+    fxLayer.appendChild(wrap);
+    setTimeout(() => wrap.remove(), ms);
+    return wrap;
+  }
+  function bits(n, dist, delay, colors) {
+    return Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2 + 0.3, d = dist * (0.7 + ((i * 37) % 10) / 22), sz = 12 + (i % 3) * 5;
+      return `<svg class="fx-bit" viewBox="0 0 24 24" style="width:${sz}px;height:${sz}px;--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d)}px;--r:${(i % 2 ? 1 : -1) * (20 + i * 9)}deg;animation-delay:${(delay + (i % 3) * 0.04).toFixed(2)}s"><path d="${HEART_PATH}" fill="${colors[i % colors.length]}"/></svg>`;
+    }).join('');
+  }
+  const circleGeo = (memberId) => {
+    const pav = $(`#home .pnode[data-member="${memberId}"] .pav`);
+    if (!pav) return null;
+    const r = pav.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2;
+    return { pav, cx, cy, kx: cx + rad * 0.72, ky: cy - rad * 0.72, left: cx < innerWidth / 2 };
+  };
+
+  async function sendHeart(toId) {
+    const to = memberById(toId);
+    const g = circleGeo(toId);
+    if (!to || !g || heartBusy) return;
+    const mine = memberColor(S.me), theirs = memberColor(to);
+    const waiting = heartFor(toId);
+    g.pav.classList.remove('ht-squish'); void g.pav.offsetWidth; g.pav.classList.add('ht-squish');
+    if (waiting) {
+      // One heart at a time: it stays theirs until it has flown away.
+      fx(`<div class="fx-at" style="left:${g.cx}px;top:${g.cy}px">${bits(6, 40, 0, [mine, theirs])}</div>`, 1200);
+      buzz(10);
+      toast(waiting.seenAt ? `${to.name} has your heart right now` : `Your heart is still on its way to ${to.name}`);
+      return;
+    }
+    heartBusy = true;
+    buzz([12, 50, 18]);
+    const colors = [mine, theirs, '#3FD0C6', '#C9AEF6', '#E07A9A'];
+    fx(`<div class="fx-at" style="left:${g.cx}px;top:${g.cy}px">${bits(12, 70, 0.05, colors)}</div>
+        <div class="fx-at" style="left:${g.kx}px;top:${g.ky}px"><span class="hbadge ht-land" style="--fx:${Math.round(g.cx - g.kx)}px;--fy:${Math.round(g.cy - g.ky)}px">${heartSvg(mine)}</span></div>`, 4200);
+    setTimeout(() => {
+      const b = fxLayer && fxLayer.querySelector('.ht-land');
+      if (b) b.classList.add('ht-out');
+    }, 3600);
+    try {
+      await TN.put({ id: 'hrt-' + toId, kind: 'heart', from: me(), to: toId, sentAt: Date.now(), seenAt: null, seenVisit: null });
+      setTimeout(() => toast(`Heart sent. ${to.name} will see it next time they open TwoNest.`), 1000);
+    } catch (e) { toast(errText(e)); }
+    setTimeout(() => { heartBusy = false; }, 1200);
+  }
+
+  // Runs whenever the family screen is drawn: play a heart's arrival or its goodbye.
+  function checkHearts() {
+    if (current !== 'home' || document.visibilityState !== 'visible' || !TN.isUnlocked()) return;
+    const h = heartFor(me());
+    if (!h) return;
+    const g = circleGeo(me());
+    if (!g) return;
+    const c = heartColor(h), from = memberById(h.from);
+    const key = h.id + ':' + h.sentAt;
+    if (!h.seenAt) {
+      if (arrived.has(key)) return;
+      arrived.add(key);
+      buzz([10, 60, 10, 60, 20]);
+      fx(`<div class="fx-at" style="left:${g.kx}px;top:${g.ky}px;--hc:${c}"><span class="fx-ring"></span>${bits(8, 46, 0.7, [c, memberColor(S.me), '#C9AEF6', '#3FD0C6'])}<span class="hbadge ht-drop">${heartSvg(c)}</span></div>
+          <div class="fx-tag" style="left:${g.kx}px;top:${g.ky - 40}px">from ${esc((from && from.name) || 'your co-parent')}</div>`, 4300);
+      setTimeout(() => {
+        TN.put({ ...strip(h), seenAt: Date.now(), seenVisit: visit }).catch(() => {});
+      }, 1250);
+      return;
+    }
+    if (h.seenVisit !== visit && !arrived.has('bye:' + key)) {
+      // A later visit: the heart takes off and pops.
+      arrived.add('bye:' + key);
+      const dir = g.left ? 1 : -1;
+      const ex = g.kx + dir * 120, ey = g.ky - 84;
+      fx(`<div class="fx-at" style="left:${g.kx}px;top:${g.ky}px;--dir:${dir}"><span class="hbadge ht-fly">${heartSvg(c)}</span></div>
+          <div class="fx-at" style="left:${ex}px;top:${ey}px">${bits(14, 60, 1.68, [c, memberColor(S.me), '#C9AEF6', '#3FD0C6', '#E07A9A'])}</div>`, 3000);
+      setTimeout(() => buzz(15), 1680);
+      TN.remove(h.id).catch(() => {});
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkHearts, 400); });
+
   /* ================= Family (landing) ================= */
   function freshCards() {
     const cards = [];
@@ -662,7 +780,7 @@
       cards.push(`<button type="button" class="fcard" ${k ? `data-kid="${esc(k.id)}"` : 'data-goto="list"'}><span class="ficon" style="--c:${k ? kidColor(k) : '#5B2A9E'};--cs:${tint(k ? kidColor(k) : '#5B2A9E', 0.86)}">${ICON[news.verb] || ICON.add}</span><span class="ftxt">${esc(eventText(news))}</span><time>${esc(ago(news.at))}</time></button>`);
     }
     const open = S.items.filter((it) => it.status === 'open').length;
-    if (open && cards.length < 2) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#1F8079;--cs:${tint('#1F8079', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
+    if (open && cards.length < 2) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#12A39C;--cs:${tint('#12A39C', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
     const empty = S.kids.find((k) => !k.birthday || !k.sizes.length || !k.loves.length);
     if (empty && cards.length < 2) cards.push(`<button type="button" class="fcard" data-kid="${esc(empty.id)}"><span class="ficon" style="--c:${kidColor(empty)};--cs:${tint(kidColor(empty), 0.86)}">${ICON.profile}</span><span class="ftxt"><b>Fill in ${esc(empty.name)}'s page</b> birthday, sizes and favorite things</span></button>`);
     return cards.slice(0, 2).join('');
@@ -672,8 +790,13 @@
     const members = [S.me, ...others].filter(Boolean);
     const pill = !TN.isOnline() ? '<span class="syncpill off">Offline</span>'
       : others.length ? '<span class="syncpill">Both homes in sync</span>' : '<span class="syncpill solo">Just you so far</span>';
-    const node = (m) => `<div class="pnode" data-member="${esc(m.id)}"><span class="pav" style="background:${memberColor(m)}">${esc((m.name || '?').charAt(0).toUpperCase())}</span>
-      <b>${esc(m.label)}'s home</b><small>${esc(m.name)}${m.id === me() ? ' · you' : ''}</small></div>`;
+    const node = (m) => {
+      const mine = m.id === me();
+      const tag = mine ? 'div' : 'button';
+      const attrs = mine ? '' : ` type="button" data-heart="${esc(m.id)}" aria-label="Send ${esc(m.name)} a heart"`;
+      return `<${tag} class="pnode${mine ? '' : ' tap'}" data-member="${esc(m.id)}"${attrs}><span class="pavwrap"><span class="pav" style="background:${memberColor(m)}">${esc((m.name || '?').charAt(0).toUpperCase())}</span>${mine ? heartBadgeFor() : ''}</span>
+      <b>${esc(m.label)}'s home</b><small>${esc(m.name)}${mine ? ' · you' : ''}</small></${tag}>`;
+    };
     const kidNode = (k) => {
       const a = ageOf(k), love = k.loves[0];
       const solo = k.parent !== 'both' && members.some((m) => m.id === k.parent);
@@ -690,7 +813,7 @@
         <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${kidOrder(members).map(kidNode).join('')}</div>
       </section>
       <section class="fresh"><h2>New from both homes</h2>${freshCards() || '<p class="quiet">Sizes, height marks and wishes either of you add show up here.</p>'}</section>`;
-    requestAnimationFrame(drawTreeLines);
+    requestAnimationFrame(() => { drawTreeLines(); checkHearts(); });
   }
   // Your own other kids sit on your side, shared kids in the middle, your co-parent's on their side.
   function kidOrder(members) {
@@ -740,6 +863,8 @@
     if (ed) { const [kid, sz] = ed.dataset.sizeEdit.split('|'); openSizeForm(kid, sz); return; }
     if (t.closest('[data-goto]')) { showList(); return; }
     if (t.closest('[data-invite]')) { go('invite'); return; }
+    const ht = t.closest('[data-heart]');
+    if (ht) { sendHeart(ht.dataset.heart); return; }
     const kid = t.closest('[data-kid]');
     if (kid) openKid(kid.dataset.kid);
   });
