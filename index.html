@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TwoNest</title>
+<meta name="description" content="One shared wish list for co-parents in two homes.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#F7F3FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1B1326" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TwoNest">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="screen" class="screen">
+  <button id="replay" class="replay" type="button" aria-label="Replay animation">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+  </button>
+
+  <div id="stage" class="stage">
+    <svg class="scene" viewBox="0 0 390 250" role="img" aria-label="Two houses joined by a dotted path, with a gift travelling from one to the other">
+      <defs>
+        <mask id="reveal" maskUnits="userSpaceOnUse" x="0" y="0" width="390" height="250">
+          <path class="draw" d="M72 148 Q195 20 318 148" pathLength="1" fill="none" stroke="#fff" stroke-width="8"/>
+        </mask>
+      </defs>
+      <circle class="backdrop pop" cx="195" cy="125" r="120"/>
+      <path class="path" d="M72 148 Q195 20 318 148" mask="url(#reveal)"/>
+
+      <g transform="translate(22 130)"><g class="pop d1">
+        <rect class="houseA" x="22" y="42" width="52" height="42" rx="6"/>
+        <path class="line" d="M12 46 L48 16 L84 46"/>
+        <rect class="ink" x="41" y="62" width="14" height="22" rx="3"/>
+        <rect class="win" x="29" y="51" width="9" height="9" rx="2"/>
+      </g></g>
+      <g transform="translate(272 130)"><g class="pop d2">
+        <rect class="houseB" x="22" y="42" width="52" height="42" rx="6"/>
+        <path class="line" d="M12 46 L48 16 L84 46"/>
+        <rect class="ink" x="41" y="62" width="14" height="22" rx="3"/>
+        <rect class="win" x="58" y="51" width="9" height="9" rx="2"/>
+      </g></g>
+
+      <g opacity="0">
+        <animateMotion path="M70 148 Q195 20 320 148" begin="1.5s" dur="1.3s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.55 1"/>
+        <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.88;1" begin="1.5s" dur="1.3s" fill="freeze"/>
+        <g transform="translate(-16 -16)">
+          <rect class="gift" x="5" y="12" width="22" height="16" rx="3"/>
+          <rect class="gift" x="3" y="8" width="26" height="6" rx="2"/>
+          <path class="line thin" d="M16 8v20"/>
+          <path class="line thin" d="M16 8c-2-5-8-5-7-1s7 1 7 1c0 0 6 3 7-1s-5-4-7 1"/>
+        </g>
+      </g>
+
+      <g transform="translate(304 84)">
+        <g class="heart">
+          <path class="ink" d="M16 26.7S6.7 20.8 6.7 13.3a5.3 5.3 0 0 1 9.3-3.5 5.3 5.3 0 0 1 9.3 3.5c0 7.5-9.3 13.4-9.3 13.4z"/>
+        </g>
+      </g>
+    </svg>
+
+    <header class="intro rise" style="--d:2.3s">
+      <h1>TwoNest</h1>
+      <p>Two homes. One wish list. No more doubled gifts or missing coats.</p>
+    </header>
+
+    <ul class="cards" aria-label="Example list">
+      <li class="card rise" style="--d:2.9s">
+        <span class="dot a" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>
+        <span class="txt"><b>Winter coat, size 7</b><small>You're getting this</small></span>
+      </li>
+      <li class="card rise" style="--d:3.15s">
+        <span class="dot b" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+        <span class="txt"><b>Soccer cleats</b><small>Needed by Saturday · Still open</small></span>
+      </li>
+      <li class="card rise" style="--d:3.4s">
+        <span class="dot a" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>
+        <span class="txt"><b>Birthday art kit</b><small>The other home has this one</small></span>
+      </li>
+    </ul>
+    <p class="sample rise" style="--d:3.6s">Example items</p>
+
+    <div class="actions rise" style="--d:3.8s">
+      <button id="start" class="primary" type="button">Get started</button>
+      <button id="invite" class="link" type="button">I have an invite from my co-parent</button>
+    </div>
+  </div>
+</main>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="scrim" data-close></div>
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="sheet-title">Coming next</h2>
+    <p id="sheet-text">Setting up your family list is the next screen we build.</p>
+    <button class="primary" type="button" data-close>OK</button>
+  </section>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
