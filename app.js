@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '38';
+  const APP_VERSION = '39';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -512,7 +512,7 @@
       derive();
       v.classList.remove('waiting');
       if (!S.me && online) { joiningProfile = true; stepDepth = 0; history.replaceState({ v: 'home' }, ''); go('me'); }
-      else { await comingHome(); goHomeFresh(); }
+      else await comingHome();
       if (TN.wasRemoved()) toast('This copy of TwoNest was taken out of the family. Open the TwoNest you use now, or join again with a new code.', 9000);
       else if (!online) toast("Offline: showing what's saved on this phone. Changes sync next time you unlock online.");
     } catch (e) {
@@ -593,21 +593,42 @@
     buzz([12, 60, 10]);
     return new Promise((done) => {
       let over = false;
+      const reset = () => {
+        v.hidden = true;
+        v.classList.remove('opened', 'zoom');
+        v.style.zIndex = ''; w.style.transformOrigin = '';
+        w.classList.remove('awake');
+        w.innerHTML = lockWorld(null);
+      };
+      // One motion, the way Android's splash hand-off and Material's container transform do it:
+      // the camera moves into your home while the family screen opens out of it in a growing circle.
       const finish = () => {
         if (over) return; over = true;
         v.removeEventListener('pointerdown', finish);
-        v.classList.add('home');
+        const myHome = w.querySelector('.lw-home');
+        const r = myHome ? myHome.getBoundingClientRect() : null;
+        const cx = r ? r.left + r.width / 2 : innerWidth / 2, cy = r ? r.top + r.height * 0.6 : innerHeight / 2;
+        stepDepth = 0;
+        history.replaceState({ v: 'home' }, '');
+        render('home', null);
+        if (calm) { reset(); done(); return; }
+        const h = $('#v-home'), hb = h.getBoundingClientRect(), vb = v.getBoundingClientRect();
+        v.hidden = false; v.style.zIndex = 1; h.style.zIndex = 2;
+        w.style.transformOrigin = `${cx - vb.left}px ${cy - vb.top}px`;
+        h.style.setProperty('--rx', `${cx - hb.left}px`); h.style.setProperty('--ry', `${cy - hb.top}px`);
+        void h.offsetWidth;
+        v.classList.add('zoom'); h.classList.add('reveal'); $('#tabs').classList.add('reveal');
         setTimeout(() => {
-          v.classList.remove('opened', 'home');
-          w.classList.remove('awake');
-          w.innerHTML = lockWorld(null);
+          reset();
+          h.classList.remove('reveal'); h.style.zIndex = ''; $('#tabs').classList.remove('reveal');
           done();
-        }, calm ? 0 : 340);
+        }, 760);
       };
       v.addEventListener('pointerdown', finish);
       setTimeout(finish, calm ? 600 : 4000);
     });
   }
+
 
 
   // Lock again after 5 minutes in the background.
