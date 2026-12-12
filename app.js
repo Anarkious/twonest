@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '31';
+  const APP_VERSION = '32';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -911,8 +911,9 @@
   }
   // How it feels, the way Apple Maps / Google Maps style sheets do it: fixed stops (detents),
   // rubber-band resistance between them, and a spring snap with a buzz once you pull past a
-  // breaking point. Let go before that and it springs back. Keep dragging after a snap and it
-  // does the same again toward the far end, so one long drag can go top to bottom.
+  // breaking point. Let go before that and it springs back. The middle is home: like Google Maps'
+  // half-open sheet, one gesture from either end always stops there, however long or fast.
+  // To go on to the other end, lift your finger and pull again from the middle.
   (() => {
     const bar = $('#splitbar');
     const SLOP = 10;              // ignore the first few pixels: a tap or a brush does nothing
@@ -931,13 +932,17 @@
       let dy = e.clientY - drag.y0;
       if (!drag.on) { if (Math.abs(dy) < SLOP) return; drag.on = true; drag.y0 += Math.sign(dy) * SLOP; dy = e.clientY - drag.y0; bar.classList.add('dragging'); }
       const dir = Math.sign(dy), next = stepFrom(split, dir);
-      if (next === null) {
+      if (drag.home) {
+        // Landed on the middle during this gesture: it holds, with only a little give either way
+        applySplit(split + dir * band(Math.abs(dy), 300) / Math.max(200, drag.track) * 0.12, false);
+      } else if (next === null) {
         // At an end: a little give, then it stops
         applySplit(split + dir * band(Math.abs(dy), 300) / Math.max(200, drag.track) * 0.15, false);
       } else if (Math.abs(dy) >= BREAK) {
         // Broke free: spring into the next stop, and start over from there
         drag.y0 = e.clientY;
         snapTo(next);
+        if (next === 0.5) { drag.home = true; buzz([12, 60, 12]); }   // home: a double tap you can feel
         return;
       } else {
         // Heavy pull toward the next stop: moves less the farther you go
@@ -954,7 +959,7 @@
       const [t1, y1] = d.last[0], [t2, y2] = d.last[d.last.length - 1];
       const v = t2 > t1 ? (y2 - y1) / (t2 - t1) : 0;          // px per ms
       const thrown = (v * 0.998) / (1 - 0.998);                // where a flick would coast to (Apple's projection)
-      const next = Math.abs(thrown) > 520 ? stepFrom(split, Math.sign(thrown)) : null;
+      const next = !d.home && Math.abs(thrown) > 520 ? stepFrom(split, Math.sign(thrown)) : null;
       snapTo(next === null ? split : next);                     // otherwise spring back
     };
     bar.addEventListener('pointerup', end);
