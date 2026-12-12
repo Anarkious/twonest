@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '25';
+  const APP_VERSION = '26';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -509,12 +509,14 @@
 
   // Lock again after 5 minutes in the background.
   let hiddenAt = 0;
+  let updateWaiting = false;  // a new version arrived while unlocked: apply it at the next lock
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     const away = hiddenAt ? Date.now() - hiddenAt : 0;
     hiddenAt = 0;  // never reuse an old timestamp: a stale one locked people right after they unlocked
     if (TN.isUnlocked() && away > 5 * 60 * 1000) {
       await TN.lock();  // finish locking before the lock screen asks for a fresh sign-in challenge
+      if (updateWaiting) { location.reload(); return; }  // the app is locked anyway: a good moment to update
       newVisit();
       if (sheetOpen) { sheetOpen = false; $('#sheet').hidden = true; }
       stepDepth = 0;
@@ -1964,15 +1966,13 @@
   if ('serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;
-    let updateWaiting = false;
     const restart = () => { if (reloaded) return; reloaded = true; location.reload(); };
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloaded) return;
-      if (TN.isUnlocked() && current !== 'unlock') { updateWaiting = true; toast('Update ready: it applies next time you open TwoNest'); return; }
+      // Never restart while unlocked or mid-unlock: it would throw you back to the lock screen.
+      if (TN.isUnlocked() || $('#unl-go').disabled) { updateWaiting = true; return; }
       restart();
     });
-    // Phones keep apps running in the background, so apply a waiting update when the app comes back.
-    document.addEventListener('visibilitychange', () => { if (updateWaiting && document.visibilityState === 'visible') restart(); });
     addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
         document.addEventListener('visibilitychange', () => {
