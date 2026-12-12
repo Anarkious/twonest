@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '36';
+  const APP_VERSION = '37';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -556,8 +556,6 @@
       <rect class="sky-night" y="-400" width="390" height="1244" fill="url(#lwNight)"/>
       <rect class="sky-dawn" y="-400" width="390" height="1244" fill="url(#lwDawn)"/>
       <rect class="sky-day" y="-400" width="390" height="1244" fill="url(#lwDay)"/>
-      <g class="stars" fill="#FFF6D6">${stars}</g>
-      <g class="moon"><circle cx="318" cy="92" r="24" fill="#FFF3CF"/><circle cx="329" cy="84" r="22" fill="#0F0C22"/></g>
       <g class="sun"><circle cx="300" cy="120" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="300" cy="120" r="34" fill="#FFD166"/></g>
       <g class="cloud l"><g fill="#FFFFFF" opacity=".95"><ellipse cx="86" cy="150" rx="40" ry="16"/><ellipse cx="110" cy="138" rx="26" ry="18"/><ellipse cx="70" cy="142" rx="20" ry="13"/></g></g>
       <g class="cloud r"><g fill="#FFFFFF" opacity=".9"><ellipse cx="236" cy="210" rx="34" ry="13"/><ellipse cx="254" cy="200" rx="22" ry="15"/></g></g>
@@ -567,7 +565,9 @@
       ${n === 2 ? '<path d="M78 432 C 120 444, 150 420, 195 420 C 240 420, 270 444, 312 432" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>' : ''}
       ${homes.map((h, i) => home(h, xs[i])).join('')}
       ${flowers}
-      <rect class="shade" y="360" width="390" height="484" fill="#140F2B" style="pointer-events:none"/>
+      <rect class="shade" y="-400" width="390" height="1244" fill="#140F2B" style="pointer-events:none"/>
+      <g class="stars" fill="#FFF6D6">${stars}</g>
+      <g class="moon"><circle cx="318" cy="92" r="24" fill="#FFF3CF"/><circle cx="329" cy="84" r="22" fill="#0F0C22"/></g>
     </svg>`;
   }
   function familyWorld() {
