@@ -47,6 +47,12 @@
   sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeSheet(); });
   sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
+  // Nothing on this screen scrolls: block one-finger dragging so the browser can't
+  // pull-to-refresh, slide its address bar, or rubber-band. Two-finger pinch zoom stays allowed.
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1) e.preventDefault();
+  }, { passive: false });
+
   bind();
   settle();
 

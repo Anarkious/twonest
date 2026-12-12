@@ -1,11 +1,11 @@
 // TwoNest service worker: keeps the app's own files on the phone so it opens instantly and offline.
 // When any app file changes, raise VERSION so phones fetch the new copies.
-const VERSION = 'twonest-v2';
+const VERSION = 'twonest-v3';
 const SHELL = [
   './',
   'index.html',
-  'styles.css',
-  'app.js',
+  'styles.css?v=3',
+  'app.js?v=3',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -41,13 +41,21 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // App files and Google Fonts: saved copy first, then network (and save what comes back).
-  const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (url.origin === self.location.origin || isFont) {
+  // App files: newest from the network first, saved copy only when offline.
+  if (url.origin === self.location.origin) {
+    e.respondWith(
+      fetch(req)
+        .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); } return res; })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Google Fonts never change at a given address: saved copy first.
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
-        return res;
+        const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res;
       }))
     );
   }
