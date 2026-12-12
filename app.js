@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '19';
+  const APP_VERSION = '20';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -845,8 +845,10 @@
     const host = $('#v-home').getBoundingClientRect();
     const top = tree.getBoundingClientRect().top, bottom = Math.max(tree.getBoundingClientRect().bottom, tiles.getBoundingClientRect().bottom);
     if (!bottom) return;
-    bar.style.top = (top - host.top) + 'px';
-    bar.style.height = (bottom - top) + 'px';
+    // The grip travels only the middle half: from a quarter of the way down to three quarters.
+    const h = Math.max(150, (bottom - top) / 2);
+    bar.style.top = (top - host.top + (bottom - top - h) / 2) + 'px';
+    bar.style.height = h + 'px';
   }
   function followLayout(ms) {
     const end = performance.now() + ms;
@@ -868,11 +870,11 @@
   }
   (() => {
     const bar = $('#splitbar');
-    const DEAD = 18;            // finger must travel this far before the grip moves
+    const DEAD = 34;            // finger must travel this far before the grip moves
     let drag = null;
     bar.addEventListener('pointerdown', (e) => {
       const r = bar.getBoundingClientRect();
-      drag = { y0: e.clientY, f0: split, range: Math.max(120, r.height - 64), on: false, f: split, samples: [[e.timeStamp, e.clientY]] };
+      drag = { y0: e.clientY, f0: split, range: Math.max(90, r.height - 64), on: false, f: split, samples: [[e.timeStamp, e.clientY]] };
       try { bar.setPointerCapture(e.pointerId); } catch (x) {}
     });
     bar.addEventListener('pointermove', (e) => {
@@ -893,7 +895,7 @@
       if (!d.on) return;        // a tap or a brush: nothing moves
       const [t1, y1] = d.samples[0], [t2, y2] = d.samples[d.samples.length - 1];
       const v = t2 > t1 ? (y2 - y1) / (t2 - t1) / d.range : 0;   // fraction per ms
-      const projected = d.f + v * 180;
+      const projected = d.f + v * 110;
       const target = SPLITS.reduce((best, s) => (Math.abs(s - projected) < Math.abs(best - projected) ? s : best), 0.5);
       snapTo(target);
     };
