@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '21';
+  const APP_VERSION = '22';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -660,7 +660,7 @@
   // when they next open TwoNest, stays for that visit, and flies off and pops on the visit after.
   // One heart at a time per person. It's an encrypted record like everything else.
   let visit = uid();                 // a new "visit" each time the app is unlocked
-  const newVisit = () => { visit = uid(); arrived.clear(); };
+  const newVisit = () => { visit = uid(); arrived.clear(); split = 0.5; };
   const arrived = new Set();         // hearts whose arrival has played this visit
   let heartBusy = false;
   const HEART_PATH = 'M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z';
@@ -764,7 +764,7 @@
   function kidTiles() {
     const kids = S.kids;
     if (!kids.length) return '';
-    const MAX = split === 0 ? 8 : 3;
+    const full = split === 0, MAX = full ? 4 : 3;
     const rowsHtml = (rows, empty) => {
       if (!rows.length) return `<span class="tempty">${esc(empty)}</span>`;
       const shown = rows.slice(0, MAX).map((r) => `<span class="trow"><i style="background:${r.c}"></i><b>${esc(r.name)}</b><em class="${r.flag ? 'flag' : ''}">${esc(r.val)}</em></span>`).join('');
@@ -802,7 +802,33 @@
     return tile('lav', 'data-goto-soon', CAL, 'Birthdays', bdays, 'Add birthdays on each kid\'s page')
       + tile('tq', `data-kid-tab="${esc(sizeKid.id)}|sizes"`, ICON.size, 'Sizes', sizes, 'Add sizes so gifts fit')
       + tile('tq', `data-kid-tab="${esc(growKid.id)}|height"`, ICON.height, 'Growing', grow, 'Add a height mark')
-      + tile('lav', 'data-goto="list"', GIFT, 'Wishes', wishes, 'Nothing open right now');
+      + tile('lav', 'data-goto="list"', GIFT, 'Wishes', wishes, 'Nothing open right now')
+      + (full ? moreTiles(tile) : '');
+  }
+  // Tiles full screen: four more, for a 2x4 grid
+  function moreTiles(tile) {
+    const kids = S.kids, today = todayStr();
+    const first = (pred) => (kids.find(pred) || kids[0]).id;
+    const loves = kids.filter((k) => k.loves.length).map((k) => ({ c: kidColor(k), name: k.name, val: k.loves[0] + (k.loves.length > 1 ? ` +${k.loves.length - 1}` : '') }));
+    const know = [];
+    for (const k of kids) {
+      const n = k.notes.find((x) => x.type === 'allergy') || k.notes[0];
+      if (n) know.push({ c: kidColor(k), name: k.name, val: (n.type === 'allergy' ? 'allergy: ' : '') + n.text, flag: n.type === 'allergy' });
+    }
+    const dates = [];
+    for (const k of kids) for (const d of k.dates) {
+      const n = dayNum(d.date) - dayNum(today);
+      if (n >= 0) dates.push({ n, c: kidColor(k), name: k.name, val: `${d.text} · ${n === 0 ? 'today' : n === 1 ? 'tomorrow' : n + ' days'}` });
+    }
+    dates.sort((a, b) => a.n - b.n);
+    const colors = kids.filter((k) => okHex(k.favColor) || k.favColorName).map((k) => ({ c: okHex(k.favColor) || kidColor(k), name: k.name, val: k.favColorName || 'favorite' }));
+    const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
+    const NOTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16h.01M10.3 3.9L2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+    const PAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.7-1.4-.7-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.6-9-8.6z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>';
+    return tile('tq', `data-kid-tab="${esc(first((k) => k.loves.length))}|loves"`, ICON.profile, 'Loves', loves, 'What are they into?')
+      + tile('lav', `data-kid-tab="${esc(first((k) => k.notes.length))}|notes"`, NOTE, 'Good to know', know, 'Allergies, things to skip')
+      + tile('lav', 'data-goto-soon', CAL, 'Coming up', dates, 'School events, visits')
+      + tile('tq', `data-kid-tab="${esc(first((k) => k.favColor))}|loves"`, PAL, 'Favorite colors', colors, 'Add their favorite colors');
   }
   function drawHome() {
     const others = S.members.filter((m) => m.id !== me());
@@ -813,7 +839,7 @@
     $('#home').innerHTML = `
       <header class="fhead"><div><span class="fdate">${esc(date)}</span><h1>Our family</h1></div>${pill}</header>
       ${treeHtml(false)}
-      <section class="ktiles" aria-label="About the kids">${kidTiles()}</section>`;
+      <section class="ktiles${split === 0 ? ' full' : ''}" aria-label="About the kids">${kidTiles()}</section>`;
     applySplit(split, false);
     requestAnimationFrame(() => { fitHome(); placeSplitbar(); drawTreeLines('#home'); checkHearts(); });
   }
@@ -823,7 +849,7 @@
   // Stiff on purpose: it ignores taps and small brushes, but a quick flick goes end to end.
   const SPLITS = [0, 0.5, 1];
   const SPLIT_TEXT = ['Kid tiles full screen', 'Half and half', 'Family chart full screen'];
-  let split = SPLITS.includes(+localStorage.getItem('twonest:split')) && localStorage.getItem('twonest:split') !== null ? +localStorage.getItem('twonest:split') : 0.5;
+  let split = 0.5;   // every time TwoNest opens, it starts half and half
   function applySplit(f, animate) {
     const home = $('#home');
     home.classList.toggle('snapping', !!animate);
@@ -858,7 +884,6 @@
   function snapTo(f) {
     const was = split;
     split = f;
-    localStorage.setItem('twonest:split', String(f));
     applySplit(f, true);
     followLayout(420);
     setTimeout(() => {
@@ -866,41 +891,55 @@
       if ((was === 0) !== (f === 0)) drawHome();   // more rows per tile when the tiles fill the screen
       else { fitHome(); drawTreeLines('#home'); checkHearts(); }
     }, 400);
-    if (f !== was) buzz(8);
+    if (f !== was) buzz(14);
   }
+  // How it feels, the way Apple Maps / Google Maps style sheets do it: fixed stops (detents),
+  // rubber-band resistance between them, and a spring snap with a buzz once you pull past a
+  // breaking point. Let go before that and it springs back. Keep dragging after a snap and it
+  // does the same again toward the far end, so one long drag can go top to bottom.
   (() => {
     const bar = $('#splitbar');
-    const DEAD = 56;            // finger must travel this far before the grip moves
-    const DRAG = 0.55;          // the grip moves only about half as far as the finger: heavy
+    const SLOP = 10;              // ignore the first few pixels: a tap or a brush does nothing
+    const BREAK = 84;             // finger travel past the slop needed to break free to the next stop
+    const band = (x, d) => (1 - 1 / ((x * 0.55) / d + 1)) * d;   // iOS rubber-band curve
     let drag = null;
+    const stepFrom = (f, dir) => { const i = SPLITS.indexOf(f) + dir; return i >= 0 && i < SPLITS.length ? SPLITS[i] : null; };
     bar.addEventListener('pointerdown', (e) => {
-      const r = bar.getBoundingClientRect();
-      drag = { y0: e.clientY, f0: split, range: Math.max(90, r.height - 64), on: false, f: split, samples: [[e.timeStamp, e.clientY]] };
+      drag = { y0: e.clientY, on: false, last: [[e.timeStamp, e.clientY]], track: bar.getBoundingClientRect().height - 64 };
       try { bar.setPointerCapture(e.pointerId); } catch (x) {}
     });
     bar.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const dy = e.clientY - drag.y0;
-      drag.samples.push([e.timeStamp, e.clientY]);
-      if (drag.samples.length > 6) drag.samples.shift();
-      if (!drag.on) { if (Math.abs(dy) < DEAD) return; drag.on = true; bar.classList.add('dragging'); }
-      const eff = (dy - Math.sign(dy) * DEAD) * DRAG;
-      drag.f = Math.max(0, Math.min(1, drag.f0 + eff / drag.range));
-      applySplit(drag.f, false);
+      drag.last.push([e.timeStamp, e.clientY]);
+      if (drag.last.length > 5) drag.last.shift();
+      let dy = e.clientY - drag.y0;
+      if (!drag.on) { if (Math.abs(dy) < SLOP) return; drag.on = true; drag.y0 += Math.sign(dy) * SLOP; dy = e.clientY - drag.y0; bar.classList.add('dragging'); }
+      const dir = Math.sign(dy), next = stepFrom(split, dir);
+      if (next === null) {
+        // At an end: a little give, then it stops
+        applySplit(split + dir * band(Math.abs(dy), 300) / Math.max(200, drag.track) * 0.15, false);
+      } else if (Math.abs(dy) >= BREAK) {
+        // Broke free: spring into the next stop, and start over from there
+        drag.y0 = e.clientY;
+        snapTo(next);
+        return;
+      } else {
+        // Heavy pull toward the next stop: moves less the farther you go
+        const pull = band(Math.abs(dy), BREAK * 1.6) / (BREAK * 1.6);   // 0..~0.4
+        applySplit(split + (next - split) * pull * 0.5, false);
+      }
       fitHome(); drawTreeLines('#home');
     });
     const end = () => {
       if (!drag) return;
       const d = drag; drag = null;
       bar.classList.remove('dragging');
-      if (!d.on) return;        // a tap or a brush: nothing moves
-      const [t1, y1] = d.samples[0], [t2, y2] = d.samples[d.samples.length - 1];
-      const v = t2 > t1 ? (y2 - y1) / (t2 - t1) / d.range : 0;   // fraction per ms
-      const projected = d.f + v * DRAG * 60;
-      // It has to be pushed well past the halfway point to the next stop, or it settles back.
-      let target = SPLITS.reduce((best, s) => (Math.abs(s - projected) < Math.abs(best - projected) ? s : best), 0.5);
-      if (Math.abs(projected - d.f0) < 0.4) target = d.f0;
-      snapTo(target);
+      if (!d.on) return;
+      const [t1, y1] = d.last[0], [t2, y2] = d.last[d.last.length - 1];
+      const v = t2 > t1 ? (y2 - y1) / (t2 - t1) : 0;          // px per ms
+      const thrown = (v * 0.998) / (1 - 0.998);                // where a flick would coast to (Apple's projection)
+      const next = Math.abs(thrown) > 520 ? stepFrom(split, Math.sign(thrown)) : null;
+      snapTo(next === null ? split : next);                     // otherwise spring back
     };
     bar.addEventListener('pointerup', end);
     bar.addEventListener('pointercancel', end);
