@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '26';
+  const APP_VERSION = '27';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -11,12 +11,12 @@
   const buzz = (p = 10) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
 
   let toastTimer = 0;
-  function toast(msg) {
+  function toast(msg, ms = 2600) {
     const t = $('#toast');
     t.textContent = msg;
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+    toastTimer = setTimeout(() => { t.hidden = true; }, ms);
   }
   const niceDate = (s) => {
     if (!s) return '';
@@ -501,7 +501,8 @@
       derive();
       if (!S.me && online) { joiningProfile = true; stepDepth = 0; history.replaceState({ v: 'home' }, ''); go('me'); }
       else goHomeFresh();
-      if (!online) toast("Offline: showing what's saved on this phone. Changes sync next time you unlock online.");
+      if (TN.wasRemoved()) toast('This copy of TwoNest was taken out of the family. Open the TwoNest you use now, or join again with a new code.', 9000);
+      else if (!online) toast("Offline: showing what's saved on this phone. Changes sync next time you unlock online.");
     } catch (e) {
       $('#unl-status').textContent = errText(e);
     } finally { b.disabled = false; }

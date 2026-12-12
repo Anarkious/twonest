@@ -334,7 +334,9 @@ window.TN = (() => {
     return preparing;
   }
   // Every open, step 2 (straight from the Unlock tap): fingerprint -> session and family key.
+  let removed = false;
   async function unlock() {
+    removed = false;
     if (!device || !device.familyId) throw new TNError('This phone is not set up.');
     if (!sb) sb = client();
     // Tapped before the sign-in challenge arrived: wait for it briefly (up to 4 seconds).
@@ -350,6 +352,13 @@ window.TN = (() => {
     if (opt) {
       const { data, error } = await sb.auth.passkey.verifyAuthentication({ challengeId: opt.challenge_id, credential: sendGet(cred) });
       if (!error && data && data.user && data.user.id === device.userId) online = true;
+    }
+    if (online) {
+      // Signed in, but is this phone still in the family? (A copy that was removed must say so, not "offline".)
+      try {
+        const { data: mem, error: me } = await sb.from('members').select('user_id').eq('user_id', device.userId).eq('family_id', device.familyId);
+        if (!me && mem && mem.length === 0) { removed = true; online = false; }
+      } catch (e) {}
     }
     emit();
     if (online) {
@@ -431,7 +440,7 @@ window.TN = (() => {
     isOnline: () => online,
     hasPrf: () => !!(device && device.prf),
     userId: () => device && device.userId,
-    prepareNew, registerPasskey, touchForKey, startFamily, joinFamily, recover, prepareUnlock, unlock, lock,
+    prepareNew, registerPasskey, touchForKey, startFamily, joinFamily, recover, prepareUnlock, unlock, lock, wasRemoved: () => removed,
     parseInvite, parseRecovery, parseCode,
     put, remove, makeInvite, makeRecoveryKey, leaveAndForget,
     list: () => [...rows.values()].filter((r) => !r.deleted).map((r) => ({ ...r.obj, _at: r.updated_at })),
