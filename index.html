@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=34">
+<link rel="stylesheet" href="styles.css?v=35">
 </head>
 <body>
 <div id="app">
@@ -214,12 +214,12 @@
 
 <!-- ============ Locked (every time the app opens) ============ -->
 <section id="v-unlock" class="view" hidden>
-  <div class="lockwrap">
-    <div id="unl-art" class="art unl-art" aria-hidden="true"></div>
-    <h2 id="unl-title">TwoNest is locked</h2>
-    <p class="lead" id="unl-status" role="status">Touch Unlock, then your fingerprint.</p>
-    <button id="unl-go" class="primary" type="button">Unlock</button>
-  </div>
+  <div id="unl-world" class="lw" aria-hidden="true"></div>
+  <h2 id="unl-title" class="sr-only">TwoNest is locked</h2>
+  <p id="unl-status" class="unl-msg" role="status"></p>
+  <button id="unl-go" class="unl-print" type="button" aria-label="Unlock with your fingerprint">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 20a10 10 0 0 1 20 0v4"/><path d="M19 20a5 5 0 0 1 10 0v6c0 4-1 8-3 11"/><path d="M24 20v7c0 4-1.5 8-4 11"/><path d="M14 26c0 4-.5 7-2 10"/><path d="M34 28c0 4-.7 7.5-2 10.5"/><path d="M9 18a15 15 0 0 1 30 0"/></svg>
+  </button>
 </section>
 
 <!-- ============ Family (landing) ============ -->
@@ -394,7 +394,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="sync.js?v=34"></script>
-<script src="app.js?v=34"></script>
+<script src="sync.js?v=35"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>

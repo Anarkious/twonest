@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '34';
+  const APP_VERSION = '35';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -505,7 +505,7 @@
     const b = $('#unl-go'), v = $('#v-unlock');
     b.disabled = true;
     v.classList.add('waiting');
-    $('#unl-status').textContent = 'Touch your fingerprint sensor…';
+    $('#unl-status').textContent = '';
     try {
       const online = await TN.unlock();
       hiddenAt = 0;
@@ -522,38 +522,75 @@
   });
   // The unlock moment: the heart padlock pops open, both homes light up, the path draws between them.
   // About a second; a tap skips it.
-  // The welcome screen's scene: two homes, a dotted path, a gift carried across, the heart.
-  // play=false: still, as the lock screen. play=true: a quicker run of the welcome animation.
-  function lockScene(play) {
-    const P = 'M72 148 Q195 20 318 148';
-    const pop = (d) => (play ? ` class="pop" style="animation-delay:${d}s"` : '');
-    return `<svg class="scene" viewBox="0 0 390 250">
-      <defs><mask id="unl-reveal" maskUnits="userSpaceOnUse" x="0" y="0" width="390" height="250">
-        <path ${play ? 'class="draw" style="animation-delay:.35s;animation-duration:.5s"' : ''} d="${P}" pathLength="1" fill="none" stroke="#fff" stroke-width="8"/></mask></defs>
-      <circle class="backdrop${play ? ' pop' : ''}" cx="195" cy="125" r="120"/>
-      <path class="path" d="${P}" mask="url(#unl-reveal)"/>
-      <g transform="translate(22 130)"><g${pop(0.05)}>
-        <rect class="houseA" x="22" y="42" width="52" height="42" rx="6"/><path class="line" d="M12 46 L48 16 L84 46"/>
-        <rect class="ink" x="41" y="62" width="14" height="22" rx="3"/><rect class="win" x="29" y="51" width="9" height="9" rx="2"/></g></g>
-      <g transform="translate(272 130)"><g${pop(0.2)}>
-        <rect class="houseB" x="22" y="42" width="52" height="42" rx="6"/><path class="line" d="M12 46 L48 16 L84 46"/>
-        <rect class="ink" x="41" y="62" width="14" height="22" rx="3"/><rect class="win" x="58" y="51" width="9" height="9" rx="2"/></g></g>
-      ${play ? `<g opacity="0">
-        <animateMotion path="M70 148 Q195 20 320 148" begin="0.55s" dur="0.8s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.55 1"/>
-        <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.88;1" begin="0.55s" dur="0.8s" fill="freeze"/>
-        <g transform="translate(-16 -16)"><rect class="gift" x="5" y="12" width="22" height="16" rx="3"/><rect class="gift" x="3" y="8" width="26" height="6" rx="2"/>
-          <path class="line thin" d="M16 8v20"/><path class="line thin" d="M16 8c-2-5-8-5-7-1s7 1 7 1c0 0 6 3 7-1s-5-4-7 1"/></g></g>` : ''}
-      <g transform="translate(304 84)"><g class="heart" style="animation:${play ? 'pop .45s ease-out 1.25s both,float 3s ease-in-out 1.7s infinite' : 'float 3s ease-in-out infinite'}">
-        <path class="ink" d="M16 26.7S6.7 20.8 6.7 13.3a5.3 5.3 0 0 1 9.3-3.5 5.3 5.3 0 0 1 9.3 3.5c0 7.5-9.3 13.4-9.3 13.4z"/></g></g>
+  // The lock screen: your family's world. fam=null draws the plain night (nothing about the family
+  // shows before the fingerprint). With the family, each parent gets a home in their color, and each
+  // kid a window in the home where they are. Until there's a schedule: a kid of one parent is at that
+  // home; a shared kid shows at both. Windows of a home without kids go grey at sunrise.
+  function lockWorld(fam) {
+    const homes = fam ? fam.homes : [{ color: TURQ, door: shade(TURQ, 0.12), kids: [] }, { color: PURPLE, door: shade(PURPLE, 0.12), kids: [] }];
+    const n = homes.length;
+    const xs = n === 1 ? [153] : n === 2 ? [36, 270] : homes.map((_, i) => 14 + i * (362 - 84) / (n - 1));
+    const home = (h, x) => {
+      const k = h.kids.slice(0, 4), many = k.length > 2;
+      const slots = many ? [[14, 50], [44, 50], [14, 70], [44, 70]].slice(0, 4) : [[16, 54], [50, 54]];
+      const size = many ? 14 : 18;
+      const wins = slots.map(([wx, wy], i) => {
+        const kid = k[i];
+        return (kid ? `<circle class="glow" cx="${wx + size / 2}" cy="${wy + size / 2}" r="22" fill="url(#lwGlow)"/>` : '') +
+          `<rect class="win ${kid ? 'on' : 'off'}" x="${wx}" y="${wy}" width="${size}" height="${size}" rx="3"${kid ? ` style="--kc:${kid}"` : ''}/>`;
+      }).join('');
+      return `<g class="lw-home" transform="translate(${x.toFixed(0)} 330)"><path d="M0 44 L42 8 L84 44 Z" fill="${h.color}"/><rect x="8" y="42" width="68" height="62" rx="5" fill="#FFFFFF"/>${wins}<rect x="34" y="80" width="16" height="24" rx="3" fill="${h.door}"/></g>`;
+    };
+    const flowers = [[140, 470, '#F7C6D9', 1], [226, 484, '#FFF0B8', 1.1], [60, 494, '#D9CFFB', 1.2], [330, 480, '#F7C6D9', 1.3], [180, 516, '#D9CFFB', 1.4], [290, 520, '#FFF0B8', 1.5],
+      [40, 600, '#F7C6D9', 1.15], [120, 640, '#FFF0B8', 1.25], [250, 610, '#D9CFFB', 1.35], [350, 650, '#F7C6D9', 1.45], [90, 720, '#D9CFFB', 1.55], [300, 740, '#FFF0B8', 1.6]]
+      .map(([x, y, c, d]) => `<g class="flower" style="transition-delay:${d}s"><path d="M${x} ${y} v12" stroke="#7FB77A" stroke-width="2"/><circle cx="${x}" cy="${y - 4}" r="4.5" fill="${c}"/></g>`).join('');
+    const stars = [[40, 60, 1.6], [96, 34, 1.2], [150, 80, 1.8], [212, 40, 1.3], [262, 96, 1.5], [330, 54, 1.9], [356, 140, 1.2], [70, 150, 1.4], [190, 150, 1.1], [120, 196, 1.3], [300, 190, 1.5], [24, 230, 1.1]]
+      .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
+    return `<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMax slice">
+      <defs>
+        <linearGradient id="lwNight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F0C22"/><stop offset="1" stop-color="#2E2658"/></linearGradient>
+        <linearGradient id="lwDawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E78C9"/><stop offset=".55" stop-color="#F6A99A"/><stop offset="1" stop-color="#FFD9A8"/></linearGradient>
+        <linearGradient id="lwDay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3EE"/><stop offset="1" stop-color="#E6F6FB"/></linearGradient>
+        <radialGradient id="lwGlow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".9"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect class="sky-night" y="-400" width="390" height="1244" fill="url(#lwNight)"/>
+      <rect class="sky-dawn" y="-400" width="390" height="1244" fill="url(#lwDawn)"/>
+      <rect class="sky-day" y="-400" width="390" height="1244" fill="url(#lwDay)"/>
+      <g class="stars" fill="#FFF6D6">${stars}</g>
+      <g class="moon"><circle cx="318" cy="92" r="24" fill="#FFF3CF"/><circle cx="329" cy="84" r="22" fill="#0F0C22"/></g>
+      <g class="sun"><circle cx="300" cy="120" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="300" cy="120" r="34" fill="#FFD166"/></g>
+      <g class="cloud l"><g fill="#FFFFFF" opacity=".95"><ellipse cx="86" cy="150" rx="40" ry="16"/><ellipse cx="110" cy="138" rx="26" ry="18"/><ellipse cx="70" cy="142" rx="20" ry="13"/></g></g>
+      <g class="cloud r"><g fill="#FFFFFF" opacity=".9"><ellipse cx="236" cy="210" rx="34" ry="13"/><ellipse cx="254" cy="200" rx="22" ry="15"/></g></g>
+      <g class="cloud l"><g fill="#FFFFFF" opacity=".8"><ellipse cx="170" cy="250" rx="26" ry="10"/><ellipse cx="184" cy="243" rx="16" ry="11"/></g></g>
+      <path d="M0 404 C 80 372, 150 380, 200 396 C 260 414, 320 384, 390 392 L390 844 L0 844 Z" fill="#CDEBC8"/>
+      <path d="M0 440 C 90 420, 190 432, 260 446 C 320 456, 360 440, 390 444 L390 844 L0 844 Z" fill="#B7DFB0"/>
+      ${n === 2 ? '<path d="M78 432 C 120 444, 150 420, 195 420 C 240 420, 270 444, 312 432" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>' : ''}
+      ${homes.map((h, i) => home(h, xs[i])).join('')}
+      ${flowers}
+      <rect class="shade" y="360" width="390" height="484" fill="#140F2B" style="pointer-events:none"/>
     </svg>`;
   }
+  function familyWorld() {
+    const others = S.members.filter((m) => m.id !== me());
+    const members = [S.me, ...others].filter(Boolean);
+    if (!members.length) return null;
+    const ids = members.map((m) => m.id);
+    return {
+      homes: members.map((m) => {
+        const c = memberColor(m);
+        return { color: c, door: shade(c, 0.12),
+          kids: S.kids.filter((k) => (ids.includes(k.parent) ? k.parent === m.id : true)).map((k) => kidColor(k)) };
+      })
+    };
+  }
   function comingHome() {
-    const v = $('#v-unlock');
+    const v = $('#v-unlock'), w = $('#unl-world');
     const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    $('#unl-title').textContent = S.me && S.me.name ? `Welcome home, ${S.me.name}` : 'Welcome home';
-    if (!calm) $('#unl-art').innerHTML = lockScene(true);
+    w.innerHTML = lockWorld(familyWorld());
     v.classList.add('opened');
-    buzz([14, 70, 10]);
+    void w.offsetWidth;
+    w.classList.add('awake');
+    buzz([12, 60, 10]);
     return new Promise((done) => {
       let over = false;
       const finish = () => {
@@ -562,15 +599,16 @@
         v.classList.add('home');
         setTimeout(() => {
           v.classList.remove('opened', 'home');
-          $('#unl-title').textContent = 'TwoNest is locked';
-          $('#unl-art').innerHTML = lockScene(false);
+          w.classList.remove('awake');
+          w.innerHTML = lockWorld(null);
           done();
-        }, calm ? 0 : 300);
+        }, calm ? 0 : 340);
       };
       v.addEventListener('pointerdown', finish);
-      setTimeout(finish, calm ? 300 : 1850);
+      setTimeout(finish, calm ? 600 : 2300);
     });
   }
+
 
   // Lock again after 5 minutes in the background.
   let hiddenAt = 0;
@@ -1994,8 +2032,8 @@
     },
     join() { $('#join-code').value = ''; },
     unlock() {
-      if (!$('#unl-art').firstChild) $('#unl-art').innerHTML = lockScene(false);
-      $('#unl-status').textContent = 'Touch Unlock, then your fingerprint.';
+      if (!$('#unl-world').firstChild) $('#unl-world').innerHTML = lockWorld(null);
+      $('#unl-status').textContent = '';
       TN.prepareUnlock();
     },
     home() { drawHome(); },
