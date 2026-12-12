@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '24';
+  const APP_VERSION = '25';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -497,6 +497,7 @@
     $('#unl-status').textContent = 'Touch your fingerprint sensor…';
     try {
       const online = await TN.unlock();
+      hiddenAt = 0;
       derive();
       if (!S.me && online) { joiningProfile = true; stepDepth = 0; history.replaceState({ v: 'home' }, ''); go('me'); }
       else goHomeFresh();
@@ -508,10 +509,12 @@
 
   // Lock again after 5 minutes in the background.
   let hiddenAt = 0;
-  document.addEventListener('visibilitychange', () => {
+  document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-    if (TN.isUnlocked() && hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) {
-      TN.lock();
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;  // never reuse an old timestamp: a stale one locked people right after they unlocked
+    if (TN.isUnlocked() && away > 5 * 60 * 1000) {
+      await TN.lock();  // finish locking before the lock screen asks for a fresh sign-in challenge
       newVisit();
       if (sheetOpen) { sheetOpen = false; $('#sheet').hidden = true; }
       stepDepth = 0;
