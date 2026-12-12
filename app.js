@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '12';
+  const APP_VERSION = '13';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -62,7 +62,7 @@
       if (k.clothes) sizes.push({ id: 'sz-clothes', label: 'Clothes', value: k.clothes, at: k.created || 0, by: null });
       if (k.shoes) sizes.push({ id: 'sz-shoes', label: 'Shoes', value: k.shoes, at: k.created || 0, by: null });
     }
-    return { ...k, sizes, heights: arr(k.heights).filter((h) => typeof h.in === 'number'), loves: arr(k.loves).filter((l) => typeof l === 'string'),
+    return { ...k, parent: typeof k.parent === 'string' && k.parent ? k.parent : 'both', sizes, heights: arr(k.heights).filter((h) => typeof h.in === 'number'), loves: arr(k.loves).filter((l) => typeof l === 'string'),
       notes: arr(k.notes), dates: arr(k.dates).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) };
   }
   const sizeVal = (k, label) => ((k.sizes || []).find((z) => z.label === label) || {}).value || '';
@@ -90,6 +90,7 @@
       const ex = S.kids.find((x) => x.id === d.id);
       const rec = ex ? JSON.parse(JSON.stringify(kidRecord(ex))) : kidRecord(normKid({ id: d.id, name: d.name, created: d.created || Date.now() }));
       rec.name = d.name;
+      if (d.parent) rec.parent = d.parent;
       for (const [label, val] of [['Clothes', d.clothes], ['Shoes', d.shoes]]) {
         const z = rec.sizes.find((x) => x.label === label);
         if (val && z && z.value !== val) Object.assign(z, { value: val, at: Date.now(), by: me() });
@@ -283,8 +284,15 @@
 
   /* ================= Children ================= */
   let kidDraft = [];
-  const blankKid = () => ({ id: 'kd' + uid(), name: '', clothes: '', shoes: '', created: Date.now() });
+  const blankKid = () => ({ id: 'kd' + uid(), name: '', parent: 'both', clothes: '', shoes: '', created: Date.now() });
+  // Whose child? Only once the family exists and we know who "you" are.
+  function whoseOptions() {
+    if (!TN.isUnlocked() || !me()) return null;
+    const others = S.members.filter((m) => m.id !== me());
+    return [['both', 'Ours'], [me(), 'Just mine']].concat(others.map((m) => [m.id, `Just ${m.name}'s`]));
+  }
   function drawKids() {
+    const whose = whoseOptions();
     $('#kid-list').innerHTML = kidDraft.map((k, i) => `
       <div class="kid">
         <div class="kidhead"><b>Child ${i + 1}</b>${kidDraft.length > 1
@@ -300,12 +308,16 @@
             <input data-i="${i}" data-k="shoes" value="${esc(k.shoes)}" maxlength="12" autocomplete="off" placeholder="e.g. 13">
           </label>
         </div>
+        ${whose ? `<fieldset class="kidwho"><legend>Whose child?</legend><div class="chips">${whose.map(([v, lab]) =>
+          `<label class="chip"><input type="radio" name="kp${i}" data-i="${i}" data-k="parent" value="${esc(v)}" ${(k.parent || 'both') === v ? 'checked' : ''}><span>${esc(lab)}</span></label>`).join('')}</div></fieldset>` : ''}
       </div>`).join('');
   }
-  $('#kid-list').addEventListener('input', (e) => {
+  const kidInput = (e) => {
     const el = e.target;
-    if (el.dataset.k) kidDraft[+el.dataset.i][el.dataset.k] = el.value;
-  });
+    if (el.dataset.k && (el.type !== 'radio' || el.checked)) kidDraft[+el.dataset.i][el.dataset.k] = el.value;
+  };
+  $('#kid-list').addEventListener('input', kidInput);
+  $('#kid-list').addEventListener('change', kidInput);
   $('#kid-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-remove]');
     if (!b) return;
@@ -510,15 +522,26 @@
 
   /* ================= Shared bits for the tabs ================= */
   let filter = 'all';
-  const KID_COLORS = ['#C23B22', '#0E7C80', '#6D3BBF', '#2563B8', '#2F7D32', '#B8326E', '#B85500', '#3F3FA8'];
-  const MEMBER_COLORS = ['#5B2A9E', '#B8361C', '#0E7C80', '#2563B8'];
+  // Soft, quiet colors: each child's color shows on their circle and as a light tint on their page.
+  const KID_COLORS = ['#5B7DB1', '#B76E86', '#6E9A6B', '#8A72B8', '#6670B0', '#6C8796', '#9C6E9E', '#5F8D6E'];
+  const KID_COLOR_NAMES = ['Blue', 'Rose', 'Sage', 'Lilac', 'Indigo', 'Slate', 'Mauve', 'Moss'];
+  const OLD_KID_COLORS = ['#C23B22', '#0E7C80', '#6D3BBF', '#2563B8', '#2F7D32', '#B8326E', '#B85500', '#3F3FA8'];
+  const MEMBER_COLORS = ['#4A6670', '#7A6A8A', '#5F7A6A', '#6A6F8A'];
   const FAV_COLORS = [['Red', '#E03131'], ['Orange', '#F76707'], ['Yellow', '#FAB005'], ['Green', '#2F9E44'], ['Blue', '#1C7ED6'],
     ['Purple', '#7048E8'], ['Pink', '#E64980'], ['Black', '#212529'], ['Brown', '#8A5A3C'], ['Gray', '#868E96']];
   const okHex = (c) => (/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : null);
   const okPhoto = (d) => (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d || '') ? d : null);
-  const kidColor = (k) => okHex(k.color) || KID_COLORS[Math.max(0, S.kids.findIndex((x) => x.id === k.id)) % KID_COLORS.length];
+  const kidColor = (k) => {
+    const c = okHex(k.color), old = c ? OLD_KID_COLORS.indexOf(c.toUpperCase()) : -1;
+    if (old >= 0) return KID_COLORS[old];
+    return c || KID_COLORS[Math.max(0, S.kids.findIndex((x) => x.id === k.id)) % KID_COLORS.length];
+  };
   const tint = (hex, amt) => {
     const n = parseInt(hex.slice(1), 16), mixc = (v) => Math.round(v + (255 - v) * amt);
+    return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => mixc(v).toString(16).padStart(2, '0')).join('');
+  };
+  const shade = (hex, amt) => {
+    const n = parseInt(hex.slice(1), 16), mixc = (v) => Math.round(v * (1 - amt));
     return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => mixc(v).toString(16).padStart(2, '0')).join('');
   };
   const memberColor = (m) => MEMBER_COLORS[Math.max(0, S.members.findIndex((x) => x.id === m.id)) % MEMBER_COLORS.length];
@@ -604,7 +627,7 @@
   /* ================= Kid records ================= */
   const kidRecord = (k) => {
     const o = {};
-    for (const f of ['id', 'name', 'color', 'birthday', 'school', 'favColor', 'favColorName', 'style', 'created']) if (k[f] != null) o[f] = k[f];
+    for (const f of ['id', 'name', 'parent', 'color', 'birthday', 'school', 'favColor', 'favColorName', 'style', 'created']) if (k[f] != null) o[f] = k[f];
     for (const f of ['sizes', 'heights', 'loves', 'notes', 'dates']) o[f] = k[f] || [];
     o.kind = 'kid';
     return o;
@@ -639,7 +662,7 @@
       cards.push(`<button type="button" class="fcard" ${k ? `data-kid="${esc(k.id)}"` : 'data-goto="list"'}><span class="ficon" style="--c:${k ? kidColor(k) : '#5B2A9E'};--cs:${tint(k ? kidColor(k) : '#5B2A9E', 0.86)}">${ICON[news.verb] || ICON.add}</span><span class="ftxt">${esc(eventText(news))}</span><time>${esc(ago(news.at))}</time></button>`);
     }
     const open = S.items.filter((it) => it.status === 'open').length;
-    if (open && cards.length < 2) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#B85500;--cs:${tint('#B85500', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
+    if (open && cards.length < 2) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#1F8079;--cs:${tint('#1F8079', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
     const empty = S.kids.find((k) => !k.birthday || !k.sizes.length || !k.loves.length);
     if (empty && cards.length < 2) cards.push(`<button type="button" class="fcard" data-kid="${esc(empty.id)}"><span class="ficon" style="--c:${kidColor(empty)};--cs:${tint(kidColor(empty), 0.86)}">${ICON.profile}</span><span class="ftxt"><b>Fill in ${esc(empty.name)}'s page</b> birthday, sizes and favorite things</span></button>`);
     return cards.slice(0, 2).join('');
@@ -649,11 +672,12 @@
     const members = [S.me, ...others].filter(Boolean);
     const pill = !TN.isOnline() ? '<span class="syncpill off">Offline</span>'
       : others.length ? '<span class="syncpill">Both homes in sync</span>' : '<span class="syncpill solo">Just you so far</span>';
-    const node = (m) => `<div class="pnode"><span class="pav" style="background:${memberColor(m)}">${esc((m.name || '?').charAt(0).toUpperCase())}</span>
+    const node = (m) => `<div class="pnode" data-member="${esc(m.id)}"><span class="pav" style="background:${memberColor(m)}">${esc((m.name || '?').charAt(0).toUpperCase())}</span>
       <b>${esc(m.label)}'s home</b><small>${esc(m.name)}${m.id === me() ? ' · you' : ''}</small></div>`;
     const kidNode = (k) => {
       const a = ageOf(k), love = k.loves[0];
-      return `<button type="button" class="knode" data-kid="${esc(k.id)}">${kidAvatar(k, 'kav')}
+      const solo = k.parent !== 'both' && members.some((m) => m.id === k.parent);
+      return `<button type="button" class="knode" data-kid="${esc(k.id)}" data-parent="${esc(solo ? k.parent : 'both')}">${kidAvatar(k, 'kav')}
         <b>${esc(k.name)}${a != null ? ', ' + a : ''}</b><small>${love ? 'into ' + esc(love) : 'tap to fill in'}</small></button>`;
     };
     const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -663,10 +687,19 @@
         <svg class="tree-lines" aria-hidden="true"></svg>
         <div class="gen parents">${members.map(node).join('')}${others.length ? '' : `<button type="button" class="pnode bud" data-invite><span class="pav">+</span><b>Invite</b><small>your co-parent</small></button>`}</div>
         <span class="tree-heart" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg></span>
-        <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${S.kids.map(kidNode).join('')}</div>
+        <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${kidOrder(members).map(kidNode).join('')}</div>
       </section>
       <section class="fresh"><h2>New from both homes</h2>${freshCards() || '<p class="quiet">Sizes, height marks and wishes either of you add show up here.</p>'}</section>`;
     requestAnimationFrame(drawTreeLines);
+  }
+  // Your own other kids sit on your side, shared kids in the middle, your co-parent's on their side.
+  function kidOrder(members) {
+    const pos = (k) => {
+      const i = members.findIndex((m) => m.id === k.parent);
+      if (k.parent === 'both' || i < 0) return 1;
+      return i === 0 ? 0 : 2;
+    };
+    return S.kids.map((k, i) => [k, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map((x) => x[0]);
   }
   function drawTreeLines() {
     const tree = $('#home .tree');
@@ -674,15 +707,24 @@
     const box = tree.getBoundingClientRect();
     if (!box.width) return;
     const pts = (sel) => $$(sel, tree).map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2 - box.left, top: r.top - box.top, bottom: r.bottom - box.top }; });
-    const ps = pts('.parents .pav'), ks = pts('.kidsrow .kav'), heart = $('.tree-heart', tree).getBoundingClientRect();
+    const ps = pts('.parents .pnode:not(.bud) .pav'), heart = $('.tree-heart', tree).getBoundingClientRect();
     const hx = heart.left + heart.width / 2 - box.left, hy = heart.top + heart.height / 2 - box.top;
     const d = [];
     const pLabelBottom = Math.max(...$$('.parents .pnode', tree).map((el) => el.getBoundingClientRect().bottom - box.top)) + 4;
     for (const p of ps) d.push(`M${p.x} ${pLabelBottom} C${p.x} ${hy} ${hx} ${pLabelBottom} ${hx} ${hy}`);
-    for (const k of ks) d.push(`M${hx} ${hy} C${hx} ${k.top} ${k.x} ${hy} ${k.x} ${k.top}`);
+    const solo = [];
+    for (const kn of $$('.kidsrow .knode', tree)) {
+      const r = $('.kav', kn).getBoundingClientRect(), kx = r.left + r.width / 2 - box.left, ktop = r.top - box.top;
+      const par = kn.dataset.parent;
+      const pn = par !== 'both' && $$('.parents .pnode', tree).find((el) => el.dataset.member === par);
+      if (pn) {
+        const pr = $('.pav', pn).getBoundingClientRect(), px = pr.left + pr.width / 2 - box.left, mid = (pLabelBottom + ktop) / 2;
+        solo.push(`M${px} ${pLabelBottom} C${px} ${mid} ${kx} ${mid} ${kx} ${ktop}`);
+      } else d.push(`M${hx} ${hy} C${hx} ${ktop} ${kx} ${hy} ${kx} ${ktop}`);
+    }
     const svg = $('.tree-lines', tree);
     svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
-    svg.innerHTML = `<path d="${d.join(' ')}"/>`;
+    svg.innerHTML = `<path d="${d.join(' ')}"/>` + (solo.length ? `<path class="solo" d="${solo.join(' ')}"/>` : '');
   }
   addEventListener('resize', () => { if (current === 'home') drawTreeLines(); });
   $('#home').addEventListener('click', async (e) => {
@@ -716,9 +758,10 @@
     const c = kidColor(k);
     const v = $('#v-kid');
     v.style.setProperty('--kid', c);
-    v.style.setProperty('--kid-soft', tint(c, 0.86));
-    v.style.setProperty('--kid-mid', tint(c, 0.6));
-    v.style.setProperty('--kid-deep', tint(c, 0.12));
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    v.style.setProperty('--kid-soft', dark ? shade(c, 0.72) : tint(c, 0.88));
+    v.style.setProperty('--kid-mid', dark ? shade(c, 0.2) : tint(c, 0.55));
+    v.style.setProperty('--kid-deep', dark ? tint(c, 0.45) : shade(c, 0.25));
     const ph = okPhoto(S.photos[k.id]);
     $('#k-photo').innerHTML = ph ? `<img src="${ph}" alt="">` : `<span>Add photo</span>`;
     $('#k-name').textContent = k.name;
@@ -986,7 +1029,7 @@
         { id: 'name', label: 'Name', type: 'text', value: k.name, max: 30 },
         { id: 'birthday', label: 'Birthday', type: 'date', value: k.birthday || '' },
         { id: 'school', label: 'School or class (optional)', type: 'text', value: k.school || '', max: 40, placeholder: 'Kindergarten, Room 4' },
-        { id: 'color', label: 'Their color in TwoNest', type: 'swatches', value: kidColor(k), options: KID_COLORS.map((h, i) => [h, ['Red', 'Teal', 'Purple', 'Blue', 'Green', 'Pink', 'Orange', 'Indigo'][i], h]) }
+        { id: 'color', label: 'Their color in TwoNest', type: 'swatches', value: kidColor(k), options: KID_COLORS.map((h, i) => [h, KID_COLOR_NAMES[i], h]) }
       ],
       onSubmit: async (v) => {
         if (!v.name) { toast('Add their name'); return false; }
@@ -1263,7 +1306,7 @@
     },
     kids() {
       const src = TN.isUnlocked() ? S.kids : draft.kids;
-      kidDraft = src && src.length ? src.map((k) => ({ id: k.id, name: k.name, created: k.created, clothes: k.sizes ? sizeVal(k, 'Clothes') : k.clothes || '', shoes: k.sizes ? sizeVal(k, 'Shoes') : k.shoes || '' })) : [blankKid()];
+      kidDraft = src && src.length ? src.map((k) => ({ id: k.id, name: k.name, parent: k.parent || 'both', created: k.created, clothes: k.sizes ? sizeVal(k, 'Clothes') : k.clothes || '', shoes: k.sizes ? sizeVal(k, 'Shoes') : k.shoes || '' })) : [blankKid()];
       drawKids();
       $('#v-kids .steps').hidden = TN.isUnlocked();
       $('#v-kids .foot .primary').textContent = TN.isUnlocked() ? 'Save' : 'Continue';
