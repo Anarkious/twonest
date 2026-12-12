@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '29';
+  const APP_VERSION = '30';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1159,7 +1159,7 @@
     const c = kidColor(k);
     const v = $('#v-kid');
     v.style.setProperty('--kid', c);
-    const dark = false  // always the light look;
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
     v.style.setProperty('--kid-soft', dark ? shade(c, 0.72) : tint(c, 0.88));
     v.style.setProperty('--kid-mid', dark ? shade(c, 0.2) : tint(c, 0.55));
     v.style.setProperty('--kid-deep', dark ? tint(c, 0.45) : shade(c, 0.25));
@@ -1186,7 +1186,7 @@
   ];
   const partSize = (k, part) => k.sizes.find((z) => part.names.includes((z.label || '').toLowerCase()));
   function kidSizes(k) {
-    const c = kidColor(k), dark = false  // always the light look;
+    const c = kidColor(k), dark = matchMedia('(prefers-color-scheme: dark)').matches;
     const skin = dark ? shade(c, 0.1) : tint(c, 0.6), top = dark ? shade(c, 0.25) : tint(c, 0.25), legs = dark ? shade(c, 0.45) : shade(c, 0.2);
     // Door frame: scale it so the figure is exactly as tall as the latest mark
     const marks = [...k.heights].sort((a, b) => a.at - b.at), last = marks[marks.length - 1], prev = marks.length > 1 ? marks[marks.length - 2] : null;

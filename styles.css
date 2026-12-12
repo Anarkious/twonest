@@ -1,5 +1,5 @@
 :root{
-  color-scheme:light dark;  /* says 'I have a dark design' so browsers never darken the page by force; that design is the light one below */
+  color-scheme:light dark;
   --bg:#FBF9FF;
   --lav:#EBE6FD;
   --lav-deep:#9F86F0;
@@ -21,27 +21,29 @@
   --alert-bg:#FCEEEC;
   --alert-ink:#A1271B;
 }
-@media (prefers-color-scheme: never-dark){
+@media (prefers-color-scheme: dark){
   :root{
-    --bg:#17121F;
-    --lav:#2A2542;
-    --lav-deep:#B9A9FA;
-    --ink:#F3EDFB;
-    --muted:#B6ABC6;
-    --brand:#3FD0C6;
-    --brand-ink:#10201F;
-    --plum:#F3EDFB;
-    --card:#221B2D;
-    --soft:#173331;
-    --line:#352B46;
-    --edge:#352B46;
-    --houseA:#173331;
-    --houseB:#2D2340;
-    --path:#5D4A86;
-    --danger:#F2B8B5;
-    --gift:#3E7F77;
-    --alert-bg:#3A2321;
-    --alert-ink:#F4C7C1;
+    /* A cozy evening: deep warm plum, soft lavender, turquoise that glows */
+    --bg:#191422;
+    --lav:#2C2443;
+    --lav-deep:#C7B8FF;
+    --ink:#F6F1FC;
+    --muted:#BEB3CF;
+    --brand:#46D6CC;
+    --brand-ink:#0F2422;
+    --accent:#46D6CC;
+    --plum:#F6F1FC;
+    --card:#241D31;
+    --soft:#173533;
+    --line:#3A3052;
+    --edge:#3A3052;
+    --houseA:#173533;
+    --houseB:#2C2443;
+    --path:#6E5CA6;
+    --danger:#FFB4AB;
+    --gift:#3E8A80;
+    --alert-bg:#3D2226;
+    --alert-ink:#FFC9C2;
   }
 }
 *{box-sizing:border-box;min-width:0}
@@ -280,7 +282,7 @@ legend{padding:0;margin-bottom:8px;font-size:15px;font-weight:700}
 .ktabs button{height:62px;border-radius:18px;border:2px solid var(--line);background:var(--card);color:var(--kid-deep);font-size:13px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .ktabs button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ktabs button[aria-selected=true]{background:var(--kid);border-color:var(--kid);color:#fff}
-@media (prefers-color-scheme: never-dark){.ktabs button:not([aria-selected=true]){color:var(--kid-mid)}}
+@media (prefers-color-scheme: dark){.ktabs button:not([aria-selected=true]){color:var(--kid-mid)}}
 .kbody{padding:14px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .ksec{margin:0;font-size:24px}
 .khint{margin:0;font-size:14px;line-height:1.45;color:var(--muted)}
@@ -292,11 +294,11 @@ legend{padding:0;margin-bottom:8px;font-size:15px;font-weight:700}
 .stile em{font-style:normal;font-size:12px;color:var(--muted)}
 .stile.stale{border-style:dashed;border-color:var(--kid-mid)}
 .stile.add{border:3px dashed var(--kid-mid);background:transparent;color:var(--kid);font-size:15px;font-weight:800;align-items:center;justify-content:center;min-height:96px}
-@media (prefers-color-scheme: never-dark){.stile.add{color:var(--kid-mid)}}
+@media (prefers-color-scheme: dark){.stile.add{color:var(--kid-mid)}}
 .hwrap{display:flex;gap:16px;min-height:300px}
 .hinfo{flex:1;display:flex;flex-direction:column;gap:6px}
 .hbig{font-family:Fredoka,Nunito,sans-serif;font-size:44px;line-height:1.05;font-weight:700;color:var(--kid);margin-top:10px}
-@media (prefers-color-scheme: never-dark){.hbig{color:var(--kid-mid)}}
+@media (prefers-color-scheme: dark){.hbig{color:var(--kid-mid)}}
 .hdelta{font-size:15px;font-weight:700}
 .hinfo .kidbtn{margin-top:auto}
 .door{position:relative;width:130px;flex:none;background:var(--card);border:2px solid var(--line);border-radius:14px;border-left:12px solid var(--kid-mid)}
@@ -307,14 +309,14 @@ legend{padding:0;margin-bottom:8px;font-size:15px;font-weight:700}
 .lchip{display:inline-flex;align-items:center;gap:8px;min-height:44px;border:2px solid var(--edge);background:var(--card);color:var(--ink);border-radius:22px;padding:6px 14px;font-size:15px;font-weight:700}
 .lchip i{width:18px;height:18px;border-radius:9px}.lchip i.none{border:2px dashed var(--muted)}
 .lchip.add{border:2px dashed var(--kid-mid);background:transparent;color:var(--kid);font-weight:800}
-@media (prefers-color-scheme: never-dark){.lchip.add{color:var(--kid-mid)}}
+@media (prefers-color-scheme: dark){.lchip.add{color:var(--kid-mid)}}
 .stylecard{display:flex;gap:12px;align-items:flex-start;text-align:left;border:2px solid var(--edge);background:var(--card);color:var(--ink);border-radius:20px;padding:14px;font-size:15px;line-height:1.45}
 .sicon{flex:none;width:36px;height:36px;border-radius:10px;background:var(--soft);color:var(--brand);display:grid;place-items:center}
 .sicon svg{width:20px;height:20px;fill:currentColor}
 .nrow{display:flex;gap:10px;align-items:center;text-align:left;border:2px solid var(--edge);background:var(--card);color:var(--ink);border-radius:20px;padding:12px 14px;font-size:15px;line-height:1.4}
 .nrow.alert{background:var(--alert-bg);border-color:var(--alert-bg)}
 .nrow.add{border-style:dashed;border-color:var(--kid-mid);background:transparent;color:var(--kid);font-weight:800;font-size:14px}
-@media (prefers-color-scheme: never-dark){.nrow.add{color:var(--kid-mid)}}
+@media (prefers-color-scheme: dark){.nrow.add{color:var(--kid-mid)}}
 .nrow.soon{flex-direction:column;align-items:flex-start;gap:2px;background:var(--lav);border-color:var(--lav)}
 .nbadge{flex:none;border-radius:10px;padding:3px 8px;font-size:12px;font-weight:800;background:var(--soft);color:var(--brand)}
 .nbadge.allergy{background:var(--alert-ink);color:var(--card)}.nbadge.skip{background:var(--line);color:var(--muted)}
@@ -589,7 +591,7 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 /* Loves: the child's room */
 .roomwrap{flex:1;min-height:0;display:flex}
 .roomsvg{width:100%;height:100%;font-family:Nunito,system-ui,sans-serif;--furn:#FFFFFF}
-@media (prefers-color-scheme: never-dark){.roomsvg{--furn:#3A3150}}
+@media (prefers-color-scheme: dark){.roomsvg{--furn:#3A3150}}
 .roomsvg [data-fav],.roomsvg [data-style],.roomsvg [data-bed],.roomsvg .rthing{cursor:pointer}
 .roomsvg .rbase{fill:var(--card)}
 .roomsvg .rfloor{fill:var(--lav)}
@@ -609,7 +611,7 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 
 /* Notes: a board of sticky notes that lift with age */
 .board{flex:1;min-height:0;border-radius:22px;background:#F1EEFB;border:6px solid var(--card);box-shadow:inset 0 0 0 2px var(--line);background-image:radial-gradient(#DCD5F5 1px,transparent 1.2px);background-size:14px 14px;padding:16px 10px 12px;overflow-y:auto}
-@media (prefers-color-scheme: never-dark){.board{background-color:#2A2542;background-image:radial-gradient(#3A3358 1px,transparent 1.2px)}}
+@media (prefers-color-scheme: dark){.board{background-color:#2A2542;background-image:radial-gradient(#3A3358 1px,transparent 1.2px)}}
 .boardgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;align-items:start}
 .snote{position:relative;text-align:left;border:0;border-radius:3px 3px 6px 6px;padding:22px 11px 11px;min-height:112px;font-size:14px;line-height:1.3;color:#2B2238;display:flex;flex-direction:column;gap:3px;transform-origin:50% 0;transform:perspective(600px) rotate(var(--r)) rotateX(0deg);box-shadow:0 2px 3px rgb(43 34 56/.12);transition:transform .6s cubic-bezier(.3,1.5,.5,1),box-shadow .6s ease}
 .snote::before{content:"";position:absolute;left:50%;top:-8px;width:56px;height:18px;margin-left:-28px;background:rgb(255 255 255/.6);border:1px solid rgb(0 0 0/.05);transform:rotate(-3deg)}
@@ -657,10 +659,24 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 @keyframes gfBit{0%{transform:translate(0,0) scale(.4);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(200deg);opacity:0}}
 @media (prefers-reduced-motion: reduce){.snote,.nt-press,.nt-fall,.gf-wrap,.gbow,.gbit{animation:none;transition:none}}
 
-/* Always the light look. Browsers that darken pages by force (Samsung Internet) skip sites that
-   have their own dark design, so TwoNest declares one, and it repaints everything in the light colors. */
+/* Dark look for the drawn screens: the room, the sticky-note board, the presents */
 @media (prefers-color-scheme: dark){
-  html,body{background:var(--bg);color:var(--ink)}
-  input,textarea,select,button{color-scheme:light}
-  input,textarea,select{background-color:var(--card);color:var(--ink)}
+  .roomsvg{--furn:#3A3152}
+  .roomsvg .glass{fill:#243552}
+  .roomsvg .paper{fill:#F4EFE6}
+  .roomsvg .rtag{fill:rgb(36 29 49/.88)}
+  .roomsvg .rlabel{fill:#F6F1FC}
+  .roomsvg .radd{fill:rgb(255 255 255/.06)}
+  .board{background-color:#231C33;border-color:#2C2443;box-shadow:inset 0 0 0 2px #3A3052;background-image:radial-gradient(#3A3157 1px,transparent 1.2px)}
+  .snote{box-shadow:0 2px 4px rgb(0 0 0/.35)}
+  .snote.l1{box-shadow:0 6px 10px rgb(0 0 0/.4)}
+  .snote.l2{box-shadow:0 11px 14px rgb(0 0 0/.45)}
+  .snote.l3{box-shadow:0 16px 18px rgb(0 0 0/.5)}
+  .snote.soon{background:#F4EFE6}
+  .stick{background:rgb(36 29 49/.85)}
+  .gopen{fill:#2C2443}
+  .bodysvg .bpill.empty rect{fill:#1F1929}
+  .bodysvg .frame{fill:#2C2443}
+  .splitthumb::after{opacity:.6}
+  .kav,.pav,.kphoto{box-shadow:0 3px 12px rgb(0 0 0/.45)}
 }
