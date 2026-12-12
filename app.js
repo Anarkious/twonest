@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '20';
+  const APP_VERSION = '21';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -870,7 +870,8 @@
   }
   (() => {
     const bar = $('#splitbar');
-    const DEAD = 34;            // finger must travel this far before the grip moves
+    const DEAD = 56;            // finger must travel this far before the grip moves
+    const DRAG = 0.55;          // the grip moves only about half as far as the finger: heavy
     let drag = null;
     bar.addEventListener('pointerdown', (e) => {
       const r = bar.getBoundingClientRect();
@@ -883,7 +884,7 @@
       drag.samples.push([e.timeStamp, e.clientY]);
       if (drag.samples.length > 6) drag.samples.shift();
       if (!drag.on) { if (Math.abs(dy) < DEAD) return; drag.on = true; bar.classList.add('dragging'); }
-      const eff = dy - Math.sign(dy) * DEAD;
+      const eff = (dy - Math.sign(dy) * DEAD) * DRAG;
       drag.f = Math.max(0, Math.min(1, drag.f0 + eff / drag.range));
       applySplit(drag.f, false);
       fitHome(); drawTreeLines('#home');
@@ -895,8 +896,10 @@
       if (!d.on) return;        // a tap or a brush: nothing moves
       const [t1, y1] = d.samples[0], [t2, y2] = d.samples[d.samples.length - 1];
       const v = t2 > t1 ? (y2 - y1) / (t2 - t1) / d.range : 0;   // fraction per ms
-      const projected = d.f + v * 110;
-      const target = SPLITS.reduce((best, s) => (Math.abs(s - projected) < Math.abs(best - projected) ? s : best), 0.5);
+      const projected = d.f + v * DRAG * 60;
+      // It has to be pushed well past the halfway point to the next stop, or it settles back.
+      let target = SPLITS.reduce((best, s) => (Math.abs(s - projected) < Math.abs(best - projected) ? s : best), 0.5);
+      if (Math.abs(projected - d.f0) < 0.4) target = d.f0;
       snapTo(target);
     };
     bar.addEventListener('pointerup', end);
