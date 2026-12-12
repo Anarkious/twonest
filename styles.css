@@ -27,23 +27,23 @@
   }
 }
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overflow:hidden}
 body{
   margin:0;background:var(--bg);color:var(--ink);
   font:16px/1.5 Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  overflow-x:clip;overscroll-behavior:none;
+  position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;
   -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
 }
 button{font:inherit;touch-action:manipulation;cursor:pointer}
 
 .screen{
-  position:relative;min-height:100vh;min-height:100dvh;
+  position:relative;height:100%;
   max-width:480px;margin:0 auto;
   padding:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 24px);
   display:flex;flex-direction:column;
 }
-.stage{flex:1;display:flex;flex-direction:column}
+.stage{flex:1;min-height:0;display:flex;flex-direction:column}
 .replay{
   position:absolute;z-index:2;top:calc(env(safe-area-inset-top) + 6px);right:8px;
   width:44px;height:44px;border:0;border-radius:22px;background:none;color:var(--brand);
@@ -52,7 +52,8 @@ button{font:inherit;touch-action:manipulation;cursor:pointer}
 .replay:focus-visible,.primary:focus-visible,.link:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 
 /* Illustration */
-.scene{display:block;width:100%;height:auto;max-height:36vh;flex-shrink:0}
+.art{flex:1 1 0;min-height:100px;max-height:300px;display:flex}
+.scene{display:block;width:100%;height:100%}
 .backdrop{fill:var(--soft)}
 .path{fill:none;stroke:var(--path);stroke-width:3;stroke-dasharray:6 8;stroke-linecap:round}
 .houseA{fill:var(--houseA);stroke:var(--brand);stroke-width:4}
@@ -115,6 +116,11 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @keyframes fade{from{opacity:0}}
 @keyframes slide{from{transform:translateY(100%)}}
+
+/* Short screens: trim the extras so the screen always fits without scrolling */
+@media (max-height:760px){.sample{display:none}.cards{gap:8px;padding-top:14px}.intro p{font-size:16px}.actions{padding-top:16px}}
+@media (max-height:680px){.cards li:nth-child(3){display:none}h1{font-size:34px}}
+@media (max-height:580px){.cards{display:none}}
 
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
