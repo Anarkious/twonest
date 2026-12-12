@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=32">
+<link rel="stylesheet" href="styles.css?v=33">
 </head>
 <body>
 <div id="app">
@@ -215,8 +215,15 @@
 <!-- ============ Locked (every time the app opens) ============ -->
 <section id="v-unlock" class="view" hidden>
   <div class="lockwrap">
-    <span class="bigicon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 20a10 10 0 0 1 20 0v4"/><path d="M19 20a5 5 0 0 1 10 0v6c0 4-1 8-3 11"/><path d="M24 20v7c0 4-1.5 8-4 11"/><path d="M14 26c0 4-.5 7-2 10"/><path d="M34 28c0 4-.7 7.5-2 10.5"/><path d="M9 18a15 15 0 0 1 30 0"/></svg></span>
-    <h2>TwoNest is locked</h2>
+    <svg id="unl-scene" viewBox="0 0 300 170" aria-hidden="true">
+      <path class="unl-ground" d="M10 150 H290"/>
+      <path class="unl-path" d="M84 150 C 110 150, 120 112, 150 112 C 180 112, 190 150, 216 150"/>
+      <g class="unl-house a"><path class="roof" d="M30 92 L70 58 L110 92 Z"/><rect class="body" x="38" y="90" width="64" height="60" rx="4"/><rect class="win w1" x="48" y="102" width="16" height="16" rx="3"/><rect class="win w2" x="76" y="102" width="16" height="16" rx="3"/><rect class="door" x="62" y="126" width="16" height="24" rx="3"/></g>
+      <g class="unl-house b"><path class="roof" d="M190 92 L230 58 L270 92 Z"/><rect class="body" x="198" y="90" width="64" height="60" rx="4"/><rect class="win w1" x="208" y="102" width="16" height="16" rx="3"/><rect class="win w2" x="236" y="102" width="16" height="16" rx="3"/><rect class="door" x="222" y="126" width="16" height="24" rx="3"/></g>
+      <g class="unl-lock"><path class="shackle" d="M141 98 v-8 a9 9 0 0 1 18 0 v8"/><path class="heart" d="M150 128 C 136 119, 131 111, 135 104 C 138 98, 146 98, 150 104 C 154 98, 162 98, 165 104 C 169 111, 164 119, 150 128 Z"/></g>
+      <g class="unl-sparks"><circle cx="150" cy="96" r="2.5"/><circle cx="132" cy="108" r="2"/><circle cx="168" cy="108" r="2"/><circle cx="140" cy="88" r="1.6"/><circle cx="160" cy="88" r="1.6"/></g>
+    </svg>
+    <h2 id="unl-title">TwoNest is locked</h2>
     <p class="lead" id="unl-status" role="status">Touch Unlock, then your fingerprint.</p>
     <button id="unl-go" class="primary" type="button">Unlock</button>
   </div>
@@ -394,7 +401,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="sync.js?v=32"></script>
-<script src="app.js?v=32"></script>
+<script src="sync.js?v=33"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

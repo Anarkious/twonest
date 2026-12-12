@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '32';
+  const APP_VERSION = '33';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -502,21 +502,48 @@
 
   /* ================= Lock screen ================= */
   $('#unl-go').addEventListener('click', async () => {
-    const b = $('#unl-go');
+    const b = $('#unl-go'), v = $('#v-unlock');
     b.disabled = true;
+    v.classList.add('waiting');
     $('#unl-status').textContent = 'Touch your fingerprint sensor…';
     try {
       const online = await TN.unlock();
       hiddenAt = 0;
       derive();
+      v.classList.remove('waiting');
       if (!S.me && online) { joiningProfile = true; stepDepth = 0; history.replaceState({ v: 'home' }, ''); go('me'); }
-      else goHomeFresh();
+      else { await comingHome(); goHomeFresh(); }
       if (TN.wasRemoved()) toast('This copy of TwoNest was taken out of the family. Open the TwoNest you use now, or join again with a new code.', 9000);
       else if (!online) toast("Offline: showing what's saved on this phone. Changes sync next time you unlock online.");
     } catch (e) {
+      v.classList.remove('waiting');
       $('#unl-status').textContent = errText(e);
     } finally { b.disabled = false; }
   });
+  // The unlock moment: the heart padlock pops open, both homes light up, the path draws between them.
+  // About a second; a tap skips it.
+  function comingHome() {
+    const v = $('#v-unlock');
+    const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('#unl-title').textContent = S.me && S.me.name ? `Welcome home, ${S.me.name}` : 'Welcome home';
+    v.classList.add('opened');
+    buzz([14, 70, 10]);
+    return new Promise((done) => {
+      let over = false;
+      const finish = () => {
+        if (over) return; over = true;
+        v.removeEventListener('pointerdown', finish);
+        v.classList.add('home');
+        setTimeout(() => {
+          v.classList.remove('opened', 'home');
+          $('#unl-title').textContent = 'TwoNest is locked';
+          done();
+        }, calm ? 0 : 300);
+      };
+      v.addEventListener('pointerdown', finish);
+      setTimeout(finish, calm ? 300 : 1050);
+    });
+  }
 
   // Lock again after 5 minutes in the background.
   let hiddenAt = 0;
