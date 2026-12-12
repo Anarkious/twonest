@@ -1,5 +1,5 @@
 :root{
-  color-scheme:only light;
+  color-scheme:light dark;  /* says 'I have a dark design' so browsers never darken the page by force; that design is the light one below */
   --bg:#FBF9FF;
   --lav:#EBE6FD;
   --lav-deep:#9F86F0;
@@ -656,3 +656,11 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .gbit{position:absolute;left:42px;top:38px;width:8px;height:8px;border-radius:2px;animation:gfBit .8s ease-out .25s both}
 @keyframes gfBit{0%{transform:translate(0,0) scale(.4);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(200deg);opacity:0}}
 @media (prefers-reduced-motion: reduce){.snote,.nt-press,.nt-fall,.gf-wrap,.gbow,.gbit{animation:none;transition:none}}
+
+/* Always the light look. Browsers that darken pages by force (Samsung Internet) skip sites that
+   have their own dark design, so TwoNest declares one, and it repaints everything in the light colors. */
+@media (prefers-color-scheme: dark){
+  html,body{background:var(--bg);color:var(--ink)}
+  input,textarea,select,button{color-scheme:light}
+  input,textarea,select{background-color:var(--card);color:var(--ink)}
+}
