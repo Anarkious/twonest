@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '13';
+  const APP_VERSION = '14';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -526,7 +526,7 @@
   const KID_COLORS = ['#5B7DB1', '#B76E86', '#6E9A6B', '#8A72B8', '#6670B0', '#6C8796', '#9C6E9E', '#5F8D6E'];
   const KID_COLOR_NAMES = ['Blue', 'Rose', 'Sage', 'Lilac', 'Indigo', 'Slate', 'Mauve', 'Moss'];
   const OLD_KID_COLORS = ['#C23B22', '#0E7C80', '#6D3BBF', '#2563B8', '#2F7D32', '#B8326E', '#B85500', '#3F3FA8'];
-  const MEMBER_COLORS = ['#4A6670', '#7A6A8A', '#5F7A6A', '#6A6F8A'];
+  const MEMBER_COLORS = ['#2F7F86', '#7B62B0', '#5F7A6A', '#6A6F8A'];
   const FAV_COLORS = [['Red', '#E03131'], ['Orange', '#F76707'], ['Yellow', '#FAB005'], ['Green', '#2F9E44'], ['Blue', '#1C7ED6'],
     ['Purple', '#7048E8'], ['Pink', '#E64980'], ['Black', '#212529'], ['Brown', '#8A5A3C'], ['Gray', '#868E96']];
   const okHex = (c) => (/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : null);
