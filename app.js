@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '33';
+  const APP_VERSION = '34';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -522,10 +522,36 @@
   });
   // The unlock moment: the heart padlock pops open, both homes light up, the path draws between them.
   // About a second; a tap skips it.
+  // The welcome screen's scene: two homes, a dotted path, a gift carried across, the heart.
+  // play=false: still, as the lock screen. play=true: a quicker run of the welcome animation.
+  function lockScene(play) {
+    const P = 'M72 148 Q195 20 318 148';
+    const pop = (d) => (play ? ` class="pop" style="animation-delay:${d}s"` : '');
+    return `<svg class="scene" viewBox="0 0 390 250">
+      <defs><mask id="unl-reveal" maskUnits="userSpaceOnUse" x="0" y="0" width="390" height="250">
+        <path ${play ? 'class="draw" style="animation-delay:.35s;animation-duration:.5s"' : ''} d="${P}" pathLength="1" fill="none" stroke="#fff" stroke-width="8"/></mask></defs>
+      <circle class="backdrop${play ? ' pop' : ''}" cx="195" cy="125" r="120"/>
+      <path class="path" d="${P}" mask="url(#unl-reveal)"/>
+      <g transform="translate(22 130)"><g${pop(0.05)}>
+        <rect class="houseA" x="22" y="42" width="52" height="42" rx="6"/><path class="line" d="M12 46 L48 16 L84 46"/>
+        <rect class="ink" x="41" y="62" width="14" height="22" rx="3"/><rect class="win" x="29" y="51" width="9" height="9" rx="2"/></g></g>
+      <g transform="translate(272 130)"><g${pop(0.2)}>
+        <rect class="houseB" x="22" y="42" width="52" height="42" rx="6"/><path class="line" d="M12 46 L48 16 L84 46"/>
+        <rect class="ink" x="41" y="62" width="14" height="22" rx="3"/><rect class="win" x="58" y="51" width="9" height="9" rx="2"/></g></g>
+      ${play ? `<g opacity="0">
+        <animateMotion path="M70 148 Q195 20 320 148" begin="0.55s" dur="0.8s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.55 1"/>
+        <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.88;1" begin="0.55s" dur="0.8s" fill="freeze"/>
+        <g transform="translate(-16 -16)"><rect class="gift" x="5" y="12" width="22" height="16" rx="3"/><rect class="gift" x="3" y="8" width="26" height="6" rx="2"/>
+          <path class="line thin" d="M16 8v20"/><path class="line thin" d="M16 8c-2-5-8-5-7-1s7 1 7 1c0 0 6 3 7-1s-5-4-7 1"/></g></g>` : ''}
+      <g transform="translate(304 84)"><g class="heart" style="animation:${play ? 'pop .45s ease-out 1.25s both,float 3s ease-in-out 1.7s infinite' : 'float 3s ease-in-out infinite'}">
+        <path class="ink" d="M16 26.7S6.7 20.8 6.7 13.3a5.3 5.3 0 0 1 9.3-3.5 5.3 5.3 0 0 1 9.3 3.5c0 7.5-9.3 13.4-9.3 13.4z"/></g></g>
+    </svg>`;
+  }
   function comingHome() {
     const v = $('#v-unlock');
     const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     $('#unl-title').textContent = S.me && S.me.name ? `Welcome home, ${S.me.name}` : 'Welcome home';
+    if (!calm) $('#unl-art').innerHTML = lockScene(true);
     v.classList.add('opened');
     buzz([14, 70, 10]);
     return new Promise((done) => {
@@ -537,11 +563,12 @@
         setTimeout(() => {
           v.classList.remove('opened', 'home');
           $('#unl-title').textContent = 'TwoNest is locked';
+          $('#unl-art').innerHTML = lockScene(false);
           done();
         }, calm ? 0 : 300);
       };
       v.addEventListener('pointerdown', finish);
-      setTimeout(finish, calm ? 300 : 1050);
+      setTimeout(finish, calm ? 300 : 1850);
     });
   }
 
@@ -1967,6 +1994,7 @@
     },
     join() { $('#join-code').value = ''; },
     unlock() {
+      if (!$('#unl-art').firstChild) $('#unl-art').innerHTML = lockScene(false);
       $('#unl-status').textContent = 'Touch Unlock, then your fingerprint.';
       TN.prepareUnlock();
     },
