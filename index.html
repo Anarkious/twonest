@@ -18,10 +18,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
-<main id="screen" class="screen">
+<div id="app">
+
+<!-- ============ Welcome ============ -->
+<section id="v-welcome" class="view" hidden>
   <button id="replay" class="replay" type="button" aria-label="Replay animation">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
   </button>
@@ -95,18 +98,181 @@
       <button id="invite" class="link" type="button">I have an invite from my co-parent</button>
     </div>
   </div>
-</main>
+</section>
 
+<!-- ============ Step 1: About you ============ -->
+<section id="v-me" class="view" hidden>
+  <header class="bar">
+    <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="steps" aria-label="Step 1 of 3"><i class="on"></i><i></i><i></i></div>
+    <span class="icon" aria-hidden="true"></span>
+  </header>
+  <div class="scroller">
+    <form id="f-me" class="form" novalidate>
+      <h2>About you</h2>
+      <p class="lead">Your co-parent will see this next to the things you're getting.</p>
+      <label class="field">Your first name
+        <input id="me-name" name="name" autocomplete="given-name" maxlength="30" enterkeyhint="next">
+      </label>
+      <fieldset>
+        <legend>What does your child call you?</legend>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="label" value="Mom"><span>Mom</span></label>
+          <label class="chip"><input type="radio" name="label" value="Dad"><span>Dad</span></label>
+          <label class="chip"><input type="radio" name="label" value="Mama"><span>Mama</span></label>
+          <label class="chip"><input type="radio" name="label" value="Papa"><span>Papa</span></label>
+          <label class="chip"><input type="radio" name="label" value="other"><span>Something else</span></label>
+        </div>
+      </fieldset>
+      <label class="field" id="me-other-wrap" hidden>What they call you
+        <input id="me-other" maxlength="20" autocomplete="off" enterkeyhint="done">
+      </label>
+    </form>
+  </div>
+  <footer class="foot"><button class="primary" type="submit" form="f-me">Continue</button></footer>
+</section>
+
+<!-- ============ Step 2: Children ============ -->
+<section id="v-kids" class="view" hidden>
+  <header class="bar">
+    <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="steps" aria-label="Step 2 of 3"><i class="done"></i><i class="on"></i><i></i></div>
+    <span class="icon" aria-hidden="true"></span>
+  </header>
+  <div class="scroller">
+    <form id="f-kids" class="form" novalidate>
+      <h2>Your children</h2>
+      <p class="lead">Sizes are optional, but they make the list much more useful.</p>
+      <div id="kid-list"></div>
+      <button id="kid-add" class="ghost" type="button">Add another child</button>
+    </form>
+  </div>
+  <footer class="foot"><button class="primary" type="submit" form="f-kids">Continue</button></footer>
+</section>
+
+<!-- ============ Step 3: Invite ============ -->
+<section id="v-invite" class="view" hidden>
+  <header class="bar">
+    <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="steps" aria-label="Step 3 of 3"><i class="done"></i><i class="done"></i><i class="on"></i></div>
+    <span class="icon" aria-hidden="true"></span>
+  </header>
+  <div class="scroller">
+    <div class="form">
+      <h2>Invite your co-parent</h2>
+      <p class="lead">Send them this code. They open TwoNest, tap "I have an invite," and type it in.</p>
+      <p class="code" id="inv-code" aria-label="Invite code"></p>
+      <div class="pair">
+        <button id="inv-share" class="secondary" type="button">Share invite</button>
+        <button id="inv-copy" class="secondary" type="button">Copy code</button>
+      </div>
+      <p class="note">Heads up: your co-parent can't join yet. Shared syncing between phones is the next step we build. Until then, your list stays on this phone.</p>
+    </div>
+  </div>
+  <footer class="foot"><button id="inv-done" class="primary" type="button">Go to our list</button></footer>
+</section>
+
+<!-- ============ Join with a code ============ -->
+<section id="v-join" class="view" hidden>
+  <header class="bar">
+    <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="steps"></div>
+    <span class="icon" aria-hidden="true"></span>
+  </header>
+  <div class="scroller">
+    <form id="f-join" class="form" novalidate>
+      <h2>Join your co-parent</h2>
+      <p class="lead">Type the 6-character code your co-parent sent you.</p>
+      <label class="field">Invite code
+        <input id="join-code" class="codein" maxlength="7" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABC-123" enterkeyhint="go">
+      </label>
+      <button id="join-own" class="link left" type="button">Set up my own list instead</button>
+    </form>
+  </div>
+  <footer class="foot"><button class="primary" type="submit" form="f-join">Join</button></footer>
+</section>
+
+<!-- ============ The list ============ -->
+<section id="v-list" class="view" hidden>
+  <header class="lhead">
+    <div class="ltitle">
+      <h2>Our list</h2>
+      <p id="l-hello"></p>
+    </div>
+    <button id="l-settings" class="icon" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+  <div id="l-filter" class="filter" role="group" aria-label="Show items for"></div>
+  <div class="scroller">
+    <div id="l-items" class="items"></div>
+  </div>
+  <button id="l-add" class="fab" type="button" aria-label="Add an item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</section>
+
+</div>
+
+<!-- ============ Bottom sheets ============ -->
 <div id="sheet" class="sheet" hidden>
   <div class="scrim" data-close></div>
-  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+
+  <section class="panel" data-sheet="info" role="dialog" aria-modal="true" aria-labelledby="info-title" hidden>
     <span class="grabber" aria-hidden="true"></span>
-    <h2 id="sheet-title">Coming next</h2>
-    <p id="sheet-text">Setting up your family list is the next screen we build.</p>
+    <h2 id="info-title">Coming next</h2>
+    <p id="info-text"></p>
     <button class="primary" type="button" data-close>OK</button>
+  </section>
+
+  <section class="panel scroller" data-sheet="add" role="dialog" aria-modal="true" aria-labelledby="add-title" hidden>
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="add-title">Add to the list</h2>
+    <form id="f-add" novalidate>
+      <label class="field">What is it?
+        <input id="add-title-in" maxlength="60" autocomplete="off" placeholder="Winter coat" enterkeyhint="next">
+      </label>
+      <fieldset id="add-kids-wrap">
+        <legend>Who is it for?</legend>
+        <div id="add-kids" class="chips"></div>
+      </fieldset>
+      <label class="field">Size or details <span class="opt">(optional)</span>
+        <input id="add-note" maxlength="60" autocomplete="off" placeholder="Size 7, any color but pink" enterkeyhint="done">
+      </label>
+      <label class="field">Needed by <span class="opt">(optional)</span>
+        <input id="add-date" type="date">
+      </label>
+      <button class="primary" type="submit">Add</button>
+    </form>
+  </section>
+
+  <section class="panel" data-sheet="item" role="dialog" aria-modal="true" aria-labelledby="item-title" hidden>
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="item-title"></h2>
+    <p id="item-sub"></p>
+    <div id="item-actions" class="stack"></div>
+    <button id="item-remove" class="link danger" type="button">Remove from list</button>
+  </section>
+
+  <section class="panel" data-sheet="settings" role="dialog" aria-modal="true" aria-labelledby="set-title" hidden>
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="set-title">Settings</h2>
+    <div class="stack">
+      <button id="set-edit" class="secondary" type="button">Edit family setup</button>
+      <button id="set-invite" class="secondary" type="button">See invite code</button>
+      <button id="set-erase" class="link danger" type="button">Erase everything on this phone</button>
+    </div>
+  </section>
+
+  <section class="panel" data-sheet="erase" role="dialog" aria-modal="true" aria-labelledby="erase-title" hidden>
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="erase-title">Erase everything?</h2>
+    <p>This deletes your setup and the whole list from this phone. It can't be undone.</p>
+    <div class="stack">
+      <button id="erase-yes" class="primary danger-bg" type="button">Erase</button>
+      <button class="secondary" type="button" data-close>Cancel</button>
+    </div>
   </section>
 </div>
 
-<script src="app.js?v=3"></script>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js?v=4"></script>
 </body>
 </html>
