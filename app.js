@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '11';
+  const APP_VERSION = '12';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -39,19 +39,33 @@
 
   /* ================= Family data (encrypted and synced by sync.js) ================= */
   // S is rebuilt from the decrypted records whenever anything changes, on either phone.
-  let S = { me: null, members: [], kids: [], items: [], log: [] };
+  let S = { me: null, members: [], kids: [], items: [], log: [], photos: {} };
   const me = () => TN.userId();
   function derive() {
     const all = TN.list();
     const members = all.filter((r) => r.kind === 'member');
-    const kids = all.filter((r) => r.kind === 'kid').sort((a, b) => (a.created || 0) - (b.created || 0));
+    const kids = all.filter((r) => r.kind === 'kid').sort((a, b) => (a.created || 0) - (b.created || 0)).map(normKid);
+    const photos = {};
+    for (const p of all) if (p.kind === 'photo' && p.kidId) photos[p.kidId] = p.data;
     const items = all.filter((r) => r.kind === 'item').map((it) => ({
       ...it,
       status: it.boughtAt ? 'bought' : it.claimedBy === me() ? 'mine' : it.claimedBy ? 'theirs' : 'open'
     }));
     const log = all.filter((r) => r.kind === 'event').sort((a, b) => b.at - a.at);
-    S = { me: members.find((m) => m.id === me()) || null, members, kids, items, log };
+    S = { me: members.find((m) => m.id === me()) || null, members, kids, items, log, photos };
   }
+  // Older kid records had only clothes and shoes; newer ones carry a whole profile.
+  function normKid(k) {
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    let sizes = arr(k.sizes);
+    if (!Array.isArray(k.sizes)) {
+      if (k.clothes) sizes.push({ id: 'sz-clothes', label: 'Clothes', value: k.clothes, at: k.created || 0, by: null });
+      if (k.shoes) sizes.push({ id: 'sz-shoes', label: 'Shoes', value: k.shoes, at: k.created || 0, by: null });
+    }
+    return { ...k, sizes, heights: arr(k.heights).filter((h) => typeof h.in === 'number'), loves: arr(k.loves).filter((l) => typeof l === 'string'),
+      notes: arr(k.notes), dates: arr(k.dates).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) };
+  }
+  const sizeVal = (k, label) => ((k.sizes || []).find((z) => z.label === label) || {}).value || '';
   const labelOf = (userId) => {
     if (userId === me()) return 'You';
     const m = S.members.find((x) => x.id === userId);
@@ -72,9 +86,21 @@
   }
   async function saveKids(list) {
     const keep = new Set(list.map((k) => k.id));
-    for (const k of list) await TN.put({ id: k.id, kind: 'kid', name: k.name, clothes: k.clothes, shoes: k.shoes, created: k.created || Date.now() });
+    for (const d of list) {
+      const ex = S.kids.find((x) => x.id === d.id);
+      const rec = ex ? JSON.parse(JSON.stringify(kidRecord(ex))) : kidRecord(normKid({ id: d.id, name: d.name, created: d.created || Date.now() }));
+      rec.name = d.name;
+      for (const [label, val] of [['Clothes', d.clothes], ['Shoes', d.shoes]]) {
+        const z = rec.sizes.find((x) => x.label === label);
+        if (val && z && z.value !== val) Object.assign(z, { value: val, at: Date.now(), by: me() });
+        else if (val && !z) rec.sizes.push({ id: 'sz' + uid(), label, value: val, at: Date.now(), by: me() });
+        else if (!val && z) rec.sizes = rec.sizes.filter((x) => x !== z);
+      }
+      await TN.put(rec);
+    }
     for (const k of S.kids) if (!keep.has(k.id)) {
       await TN.remove(k.id);
+      if (S.photos[k.id]) await TN.remove('ph-' + k.id);
       for (const it of S.items) if (it.kidId === k.id) await TN.put({ ...strip(it), kidId: null });
     }
   }
@@ -101,7 +127,7 @@
   }
 
   /* ================= Screens, tabs and the back button ================= */
-  const TABS = ['home', 'list', 'kidstab', 'settings'];
+  const TABS = ['home', 'list', 'soon', 'settings'];
   const isTab = (v) => TABS.includes(v);
   let current = null;
   let stepDepth = 0;
@@ -165,8 +191,10 @@
   }
 
   addEventListener('popstate', (e) => {
+    if (yayOpen) { hideYay(); return; }
     if (sheetOpen) { hideSheet(); return; }
     let v = (e.state && e.state.v) || startView();
+    if (v === 'kid') { if (e.state.kid && kidById(e.state.kid)) kidId = e.state.kid; else v = 'home'; }
     if (finishing) {
       finishing = false;
       stepDepth = 0;
@@ -482,39 +510,90 @@
 
   /* ================= Shared bits for the tabs ================= */
   let filter = 'all';
-  const kidName = (id) => { const k = S.kids.find((x) => x.id === id); return k ? k.name : 'Everyone'; };
-  const statusText = (it) => ({
-    open: 'Still open', mine: "You're getting this", bought: 'Bought', theirs: `${labelOf(it.claimedBy)}'s getting this`
-  }[it.status]);
-  const openFor = (kidId) => S.items.filter((it) => it.status !== 'bought' && (it.kidId === kidId || !it.kidId)).length;
-  const byDue = (a, b) => (a.by || '9999').localeCompare(b.by || '9999') || b.created - a.created;
-  const itemSub = (it, withKid) => [withKid ? kidName(it.kidId) : '', it.note, it.by ? 'Needed by ' + niceDate(it.by) : '']
-    .filter(Boolean).join(' · ');
-  const sizes = (k) => [k.clothes ? 'Clothes ' + k.clothes : '', k.shoes ? 'Shoes ' + k.shoes : ''].filter(Boolean).join(' · ') || 'No sizes yet';
-  const kidCard = (k) => {
-    const n = openFor(k.id);
-    return `<button type="button" class="kidcard" data-kid="${esc(k.id)}">
-      <span class="kidname"><span class="avatar" aria-hidden="true">${esc(k.name.charAt(0).toUpperCase())}</span>${esc(k.name)}</span>
-      <small>${esc(sizes(k))}</small>
-      <span class="count">${n ? plural(n, 'open item', 'open items') : 'All covered'}</span>
-    </button>`;
+  const KID_COLORS = ['#C23B22', '#0E7C80', '#6D3BBF', '#2563B8', '#2F7D32', '#B8326E', '#B85500', '#3F3FA8'];
+  const MEMBER_COLORS = ['#5B2A9E', '#B8361C', '#0E7C80', '#2563B8'];
+  const FAV_COLORS = [['Red', '#E03131'], ['Orange', '#F76707'], ['Yellow', '#FAB005'], ['Green', '#2F9E44'], ['Blue', '#1C7ED6'],
+    ['Purple', '#7048E8'], ['Pink', '#E64980'], ['Black', '#212529'], ['Brown', '#8A5A3C'], ['Gray', '#868E96']];
+  const okHex = (c) => (/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : null);
+  const okPhoto = (d) => (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d || '') ? d : null);
+  const kidColor = (k) => okHex(k.color) || KID_COLORS[Math.max(0, S.kids.findIndex((x) => x.id === k.id)) % KID_COLORS.length];
+  const tint = (hex, amt) => {
+    const n = parseInt(hex.slice(1), 16), mixc = (v) => Math.round(v + (255 - v) * amt);
+    return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => mixc(v).toString(16).padStart(2, '0')).join('');
   };
+  const memberColor = (m) => MEMBER_COLORS[Math.max(0, S.members.findIndex((x) => x.id === m.id)) % MEMBER_COLORS.length];
+  const kidById = (id) => S.kids.find((x) => x.id === id);
+  const kidName = (id) => { const k = kidById(id); return k ? k.name : 'Everyone'; };
+  const statusText = (it) => ({
+    open: 'Still open', mine: "You're getting this", bought: 'Got it', theirs: `${labelOf(it.claimedBy)}'s getting this`
+  }[it.status]);
+  const byDue = (a, b) => (a.by || '9999').localeCompare(b.by || '9999') || b.created - a.created;
+  const itemSub = (it, withKid) => [withKid ? kidName(it.kidId) : '', it.note, it.by ? 'by ' + niceDate(it.by) : '']
+    .filter(Boolean).join(' · ');
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dayNum = (s) => { const [y, m, d] = s.split('-').map(Number); return Math.round(new Date(y, m - 1, d).getTime() / 86400000); };
+  const ageOf = (k) => {
+    if (!k.birthday) return null;
+    const [y, m, d] = k.birthday.split('-').map(Number), now = new Date();
+    let a = now.getFullYear() - y;
+    if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) a--;
+    return a >= 0 && a < 30 ? a : null;
+  };
+  const nextBirthday = (k) => {
+    if (!k.birthday) return null;
+    const [, m, d] = k.birthday.split('-').map(Number), now = new Date();
+    let y = now.getFullYear();
+    const pad = (v) => String(v).padStart(2, '0');
+    let s = `${y}-${pad(m)}-${pad(d)}`;
+    if (dayNum(s) < dayNum(todayStr())) s = `${y + 1}-${pad(m)}-${pad(d)}`;
+    return { date: s, days: dayNum(s) - dayNum(todayStr()), turns: (ageOf(k) ?? 0) + 1 };
+  };
+  const agoLong = (t) => {
+    if (!t) return '';
+    const days = Math.floor((Date.now() - t) / 86400000);
+    if (days < 1) return 'today';
+    if (days < 2) return 'yesterday';
+    if (days < 14) return days + ' days ago';
+    if (days < 60) return Math.floor(days / 7) + ' weeks ago';
+    if (days < 365) return Math.floor(days / 30) + ' months ago';
+    return 'over a year ago';
+  };
+  const STALE = 120 * 86400000;
+  const fmtIn = (v) => {
+    const w = Math.floor(v), f = Math.round((v - w) * 4) / 4;
+    const frac = { 0: '', 0.25: '¼', 0.5: '½', 0.75: '¾', 1: '' }[f];
+    return (f === 1 ? w + 1 : w) + (frac ?? '') + ' in';
+  };
+  const monthShort = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short' });
+  const whoShort = (id) => (id === me() ? 'You' : labelOf(id));
+  const kidAvatar = (k, cls) => {
+    const ph = okPhoto(S.photos[k.id]);
+    return ph ? `<span class="${cls}" style="background:${kidColor(k)}"><img src="${ph}" alt=""></span>`
+      : `<span class="${cls}" style="background:${kidColor(k)}">${esc(k.name.charAt(0).toUpperCase())}</span>`;
+  };
+  const GIFT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM2 7h20v3H2zM12 7v13M12 7c-2-4-6-4-5-1M12 7c2-4 6-4 5-1"/></svg>';
   const ICON = {
     add: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     mine: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="4" y="11" width="16" height="10" rx="2"/></svg>',
     bought: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
     open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
-    removed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+    removed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    height: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V3M8 5h4M8 9h3M8 13h4M8 17h3M17 18V6M14 9l3-3 3 3"/></svg>',
+    size: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l4 2 4-2 4 4-3 3v9H7v-9L4 8z"/></svg>',
+    profile: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>'
   };
   const eventText = (ev) => {
     const who = labelOf(ev.actor), you = ev.actor === me();
     const forKid = ev.kidId && S.kids.length > 1 ? ` for ${kidName(ev.kidId)}` : '';
     return {
       add: `${who} added ${ev.title}${forKid}`,
-      mine: `${who} ${you ? 'are' : 'is'} getting ${ev.title}`,
-      bought: `${who} bought ${ev.title}`,
+      mine: `${who} ${you ? 'are' : 'is'} getting ${ev.title}${forKid}`,
+      bought: `${who} bought ${ev.title}${forKid}`,
       open: `${ev.title} is open again`,
-      removed: `${who} removed ${ev.title}`
+      removed: `${who} removed ${ev.title}`,
+      height: `${kidName(ev.kidId)} grew! ${who} added a mark: ${ev.title}`,
+      size: `${who} updated ${kidName(ev.kidId)}'s ${ev.title}`,
+      profile: `${who} added to ${kidName(ev.kidId)}'s page: ${ev.title}`
     }[ev.verb] || ev.title;
   };
   function showList(kidId) {
@@ -522,78 +601,437 @@
     if (current === 'list') drawList(); else selectTab('list');
   }
 
-  /* ================= Home (dashboard) ================= */
-  function drawHome() {
-    const my = S.me || { name: '' };
-    const open = S.items.filter((it) => it.status === 'open').sort(byDue);
-    const mine = S.items.filter((it) => it.status === 'mine').length;
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    const boughtMonth = S.items.filter((it) => it.status === 'bought' && (it.boughtAt || 0) >= monthStart).length;
-    const many = S.kids.length > 1;
-    const others = S.members.filter((m) => m.id !== me());
-
-    let hero;
-    if (open.length) {
-      const top = open[0];
-      hero = `<section class="hero">
-        <div class="hero-top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Needs someone · ${plural(open.length, 'item', 'items')}</div>
-        <div class="hero-row">
-          <span class="txt"><b>${esc(top.title)}</b>${itemSub(top, true) ? `<small>${esc(itemSub(top, true))}</small>` : ''}</span>
-          <button type="button" class="hero-btn" data-claim="${esc(top.id)}">I'll get it</button>
-        </div>
-        ${open.length > 1 ? `<button type="button" class="hero-link" data-goto="list">See all ${open.length}</button>` : ''}
-      </section>`;
-    } else if (S.items.length) {
-      hero = `<section class="hero">
-        <div class="hero-top">${ICON.bought}All covered</div>
-        <span class="txt"><b>Nothing needs someone right now</b><small>Everything on the list is being handled.</small></span>
-      </section>`;
-    } else {
-      hero = `<section class="hero">
-        <span class="txt"><b>Your list is empty</b><small>Add the first thing your child wants or needs.</small></span>
-        <button type="button" class="hero-btn" data-add style="align-self:flex-start">Add the first item</button>
-      </section>`;
-    }
-    const sub = !TN.isOnline() ? "Offline · showing what's saved on this phone."
-      : others.length ? `Shared with ${others.map((o) => esc(o.label)).join(', ')}.` : "Here's what's happening in both homes.";
-
-    const lately = S.log.slice(0, 3);
-    $('#home').innerHTML = `
-      <header class="hhead">
-        <div class="ltitle"><h2>Hi, ${esc(my.name)}</h2><p>${sub}</p></div>
-        <span class="avatar" aria-hidden="true">${esc(my.name.charAt(0).toUpperCase())}</span>
-      </header>
-      ${!others.length && TN.isOnline() ? `<button type="button" class="secondary" data-invite>Invite your co-parent</button>` : ''}
-      ${hero}
-      <section class="tiles" aria-label="Summary">
-        <div class="tile mine"><b>${mine}</b><small>You're getting</small></div>
-        <div class="tile"><b>${open.length}</b><small>Still open</small></div>
-        <div class="tile"><b>${boughtMonth}</b><small>Bought this month</small></div>
-      </section>
-      <section class="block">
-        <h3>${many ? 'Kids' : 'Your child'}</h3>
-        <div class="kidgrid">${S.kids.map(kidCard).join('')}</div>
-      </section>
-      <section class="block">
-        <h3>Lately</h3>
-        ${lately.length
-          ? lately.map((ev) => `<div class="event">${ICON[ev.verb] || ICON.add}<span>${esc(eventText(ev))}</span><time>${esc(ago(ev.at))}</time></div>`).join('')
-          : '<p class="quiet">Things either of you add, claim and buy show up here.</p>'}
-      </section>`;
+  /* ================= Kid records ================= */
+  const kidRecord = (k) => {
+    const o = {};
+    for (const f of ['id', 'name', 'color', 'birthday', 'school', 'favColor', 'favColorName', 'style', 'created']) if (k[f] != null) o[f] = k[f];
+    for (const f of ['sizes', 'heights', 'loves', 'notes', 'dates']) o[f] = k[f] || [];
+    o.kind = 'kid';
+    return o;
+  };
+  async function saveKid(k) { await TN.put(kidRecord(k)); }
+  async function updateKid(id, fn) {
+    const k = kidById(id);
+    if (!k) return;
+    const copy = JSON.parse(JSON.stringify(kidRecord(k)));
+    fn(copy);
+    await saveKid(copy);
   }
+
+  /* ================= Family (landing) ================= */
+  function freshCards() {
+    const cards = [];
+    // A size that might be out of date
+    let stale = null;
+    for (const k of S.kids) for (const z of k.sizes) {
+      if (z.value && Date.now() - (z.at || 0) > STALE && (!stale || (z.at || 0) < (stale.z.at || 0))) stale = { k, z };
+    }
+    if (stale) {
+      const months = stale.z.at ? Math.max(4, Math.floor((Date.now() - stale.z.at) / (30 * 86400000))) : null;
+      cards.push(`<div class="fcard warn"><span class="ftxt"><b>Still ${esc(stale.z.value)}?</b> ${esc(stale.k.name)}'s ${esc(stale.z.label.toLowerCase())} size is ${months ? months + ' months old' : 'not dated'}</span>
+        <button type="button" class="fbtn" data-size-ok="${esc(stale.k.id)}|${esc(stale.z.id)}">Yes</button>
+        <button type="button" class="fbtn dark" data-size-edit="${esc(stale.k.id)}|${esc(stale.z.id)}">Update</button></div>`);
+    }
+    // Latest news from the other home
+    const news = S.log.find((ev) => ev.actor !== me() && Date.now() - ev.at < 14 * 86400000) || S.log[0];
+    if (news) {
+      const k = news.kidId && kidById(news.kidId);
+      cards.push(`<button type="button" class="fcard" ${k ? `data-kid="${esc(k.id)}"` : 'data-goto="list"'}><span class="ficon" style="--c:${k ? kidColor(k) : '#5B2A9E'};--cs:${tint(k ? kidColor(k) : '#5B2A9E', 0.86)}">${ICON[news.verb] || ICON.add}</span><span class="ftxt">${esc(eventText(news))}</span><time>${esc(ago(news.at))}</time></button>`);
+    }
+    const open = S.items.filter((it) => it.status === 'open').length;
+    if (open && cards.length < 2) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#B85500;--cs:${tint('#B85500', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
+    const empty = S.kids.find((k) => !k.birthday || !k.sizes.length || !k.loves.length);
+    if (empty && cards.length < 2) cards.push(`<button type="button" class="fcard" data-kid="${esc(empty.id)}"><span class="ficon" style="--c:${kidColor(empty)};--cs:${tint(kidColor(empty), 0.86)}">${ICON.profile}</span><span class="ftxt"><b>Fill in ${esc(empty.name)}'s page</b> birthday, sizes and favorite things</span></button>`);
+    return cards.slice(0, 2).join('');
+  }
+  function drawHome() {
+    const others = S.members.filter((m) => m.id !== me());
+    const members = [S.me, ...others].filter(Boolean);
+    const pill = !TN.isOnline() ? '<span class="syncpill off">Offline</span>'
+      : others.length ? '<span class="syncpill">Both homes in sync</span>' : '<span class="syncpill solo">Just you so far</span>';
+    const node = (m) => `<div class="pnode"><span class="pav" style="background:${memberColor(m)}">${esc((m.name || '?').charAt(0).toUpperCase())}</span>
+      <b>${esc(m.label)}'s home</b><small>${esc(m.name)}${m.id === me() ? ' · you' : ''}</small></div>`;
+    const kidNode = (k) => {
+      const a = ageOf(k), love = k.loves[0];
+      return `<button type="button" class="knode" data-kid="${esc(k.id)}">${kidAvatar(k, 'kav')}
+        <b>${esc(k.name)}${a != null ? ', ' + a : ''}</b><small>${love ? 'into ' + esc(love) : 'tap to fill in'}</small></button>`;
+    };
+    const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    $('#home').innerHTML = `
+      <header class="fhead"><div><span class="fdate">${esc(date)}</span><h1>Our family</h1></div>${pill}</header>
+      <section class="tree" aria-label="Family">
+        <svg class="tree-lines" aria-hidden="true"></svg>
+        <div class="gen parents">${members.map(node).join('')}${others.length ? '' : `<button type="button" class="pnode bud" data-invite><span class="pav">+</span><b>Invite</b><small>your co-parent</small></button>`}</div>
+        <span class="tree-heart" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg></span>
+        <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${S.kids.map(kidNode).join('')}</div>
+      </section>
+      <section class="fresh"><h2>New from both homes</h2>${freshCards() || '<p class="quiet">Sizes, height marks and wishes either of you add show up here.</p>'}</section>`;
+    requestAnimationFrame(drawTreeLines);
+  }
+  function drawTreeLines() {
+    const tree = $('#home .tree');
+    if (!tree || current !== 'home') return;
+    const box = tree.getBoundingClientRect();
+    if (!box.width) return;
+    const pts = (sel) => $$(sel, tree).map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2 - box.left, top: r.top - box.top, bottom: r.bottom - box.top }; });
+    const ps = pts('.parents .pav'), ks = pts('.kidsrow .kav'), heart = $('.tree-heart', tree).getBoundingClientRect();
+    const hx = heart.left + heart.width / 2 - box.left, hy = heart.top + heart.height / 2 - box.top;
+    const d = [];
+    const pLabelBottom = Math.max(...$$('.parents .pnode', tree).map((el) => el.getBoundingClientRect().bottom - box.top)) + 4;
+    for (const p of ps) d.push(`M${p.x} ${pLabelBottom} C${p.x} ${hy} ${hx} ${pLabelBottom} ${hx} ${hy}`);
+    for (const k of ks) d.push(`M${hx} ${hy} C${hx} ${k.top} ${k.x} ${hy} ${k.x} ${k.top}`);
+    const svg = $('.tree-lines', tree);
+    svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+    svg.innerHTML = `<path d="${d.join(' ')}"/>`;
+  }
+  addEventListener('resize', () => { if (current === 'home') drawTreeLines(); });
   $('#home').addEventListener('click', async (e) => {
     const t = e.target;
-    const claim = t.closest('[data-claim]');
-    if (claim) { await changeStatus(claim.dataset.claim, 'mine'); toast("You're getting this"); return; }
+    const ok = t.closest('[data-size-ok]');
+    if (ok) {
+      const [kid, sz] = ok.dataset.sizeOk.split('|');
+      await updateKid(kid, (k) => { const z = k.sizes.find((x) => x.id === sz); if (z) { z.at = Date.now(); z.by = me(); } });
+      toast('Thanks! Marked as current');
+      return;
+    }
+    const ed = t.closest('[data-size-edit]');
+    if (ed) { const [kid, sz] = ed.dataset.sizeEdit.split('|'); openSizeForm(kid, sz); return; }
     if (t.closest('[data-goto]')) { showList(); return; }
-    if (t.closest('[data-add]')) { openAdd(); return; }
     if (t.closest('[data-invite]')) { go('invite'); return; }
     const kid = t.closest('[data-kid]');
-    if (kid) showList(kid.dataset.kid);
+    if (kid) openKid(kid.dataset.kid);
   });
 
-  /* ================= List ================= */
+  /* ================= One child ================= */
+  let kidId = null, ktab = 'sizes';
+  function openKid(id, tab) {
+    kidId = id;
+    ktab = tab || 'sizes';
+    history.pushState({ v: 'kid', kid: id }, '');
+    render('kid', 'fwd');
+  }
+  function drawKid() {
+    const k = kidById(kidId);
+    if (!k) { history.back(); return; }
+    const c = kidColor(k);
+    const v = $('#v-kid');
+    v.style.setProperty('--kid', c);
+    v.style.setProperty('--kid-soft', tint(c, 0.86));
+    v.style.setProperty('--kid-mid', tint(c, 0.6));
+    v.style.setProperty('--kid-deep', tint(c, 0.12));
+    const ph = okPhoto(S.photos[k.id]);
+    $('#k-photo').innerHTML = ph ? `<img src="${ph}" alt="">` : `<span>Add photo</span>`;
+    $('#k-name').textContent = k.name;
+    const a = ageOf(k), nb = nextBirthday(k);
+    $('#k-age').textContent = [a != null ? String(a) : '', nb ? (nb.days === 0 ? 'birthday today!' : `turns ${nb.turns} in ${plural(nb.days, 'day', 'days')}`) : 'add a birthday'].filter(Boolean).join(' · ');
+    $('#k-school').textContent = k.school || '';
+    $$('#k-tabs [data-ktab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ktab === ktab)));
+    const body = { sizes: kidSizes, height: kidHeight, loves: kidLoves, notes: kidNotes, wishes: kidWishes }[ktab](k);
+    $('#k-body').innerHTML = body;
+  }
+  function kidSizes(k) {
+    const tiles = k.sizes.map((z) => {
+      const stale = Date.now() - (z.at || 0) > STALE;
+      return `<button type="button" class="stile ${stale ? 'stale' : ''}" data-size="${esc(z.id)}"><small>${esc(z.label)}${stale ? ' · check soon' : ''}</small><b>${esc(z.value || '?')}</b><em>${z.by ? esc(whoShort(z.by)) + ' · ' : ''}${esc(agoLong(z.at))}</em></button>`;
+    }).join('');
+    return `<h2 class="ksec">Sizes right now</h2>
+      <div class="sgrid">${tiles}<button type="button" class="stile add" data-size-add>+ Add a size</button></div>
+      <p class="khint">Tap a size to update it. Both homes see the change right away.</p>`;
+  }
+  function kidHeight(k) {
+    const marks = [...k.heights].sort((a, b) => a.at - b.at);
+    if (!marks.length) return `<h2 class="ksec">Growing up</h2><p class="khint">Pencil marks from both homes, like a door frame you share. Add the first one.</p><button type="button" class="primary kidbtn" data-height-add>Add a mark</button>`;
+    const last = marks[marks.length - 1];
+    const ref = [...marks].reverse().find((m) => last.at - m.at > 60 * 86400000) || (marks.length > 1 ? marks[marks.length - 2] : null);
+    const diff = ref ? Math.round((last.in - ref.in) * 4) / 4 : 0;
+    const shown = marks.slice(-4);
+    const hi = Math.max(...shown.map((m) => m.in)) + 1, lo = Math.min(...shown.map((m) => m.in)) - 3;
+    const lines = shown.map((m, i) => {
+      const top = ((hi - m.in) / (hi - lo)) * 100;
+      return `<button type="button" class="mark" data-height="${esc(m.id)}" style="top:${top.toFixed(1)}%;--w:${100 - (shown.length - 1 - i) * 18}%"><span>${esc(monthShort(m.at))} · ${esc(whoShort(m.by))}</span></button>`;
+    }).join('');
+    return `<div class="hwrap">
+      <div class="hinfo"><h2 class="ksec">Growing up</h2><p class="khint">Pencil marks from both homes.</p>
+        <b class="hbig">${esc(fmtIn(last.in))}</b>
+        <span class="hdelta">${ref && diff > 0 ? `up ${esc(fmtIn(diff).replace(' in', ''))} in since ${esc(monthShort(ref.at))}` : esc(agoLong(last.at))}</span>
+        <button type="button" class="primary kidbtn" data-height-add>Add a mark</button></div>
+      <div class="door" role="img" aria-label="Height marks">${lines}<small class="floor">floor</small></div>
+    </div>`;
+  }
+  function kidLoves(k) {
+    const fav = okHex(k.favColor);
+    return `<h2 class="ksec">${esc(k.name)} loves right now</h2>
+      <div class="lchips">
+        <button type="button" class="lchip" data-fav>${fav ? `<i style="background:${fav}"></i>` : '<i class="none"></i>'}${esc(k.favColorName || (fav ? 'Favorite color' : 'Favorite color?'))}</button>
+        ${k.loves.map((l, i) => `<button type="button" class="lchip" data-love="${i}">${esc(l)}</button>`).join('')}
+        <button type="button" class="lchip add" data-love-add>+ Add</button>
+      </div>
+      <button type="button" class="stylecard" data-style><span class="sicon">${ICON.size}</span><span><b>Style:</b> ${k.style ? esc(k.style) : 'what they like to wear, what they refuse to wear'}</span></button>`;
+  }
+  const NOTE_TYPES = [['allergy', 'Allergy'], ['skip', 'Skip'], ['has', 'Has'], ['note', 'Note']];
+  function kidNotes(k) {
+    const today = todayStr();
+    const next = [...k.dates].filter((d) => d.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+    return `<h2 class="ksec">Good to know</h2>
+      ${k.notes.map((n) => `<button type="button" class="nrow ${n.type === 'allergy' ? 'alert' : ''}" data-note="${esc(n.id)}"><span class="nbadge ${esc(n.type)}">${esc((NOTE_TYPES.find((t) => t[0] === n.type) || NOTE_TYPES[3])[1])}</span><span>${esc(n.text)}</span></button>`).join('')}
+      <button type="button" class="nrow add" data-note-add>+ Add a note: allergies, things to skip, things they already have</button>
+      ${next ? `<button type="button" class="nrow soon" data-date="${esc(next.id)}"><b>Coming up</b><span>${esc(niceDate(next.date))}: ${esc(next.text)}</span></button>` : ''}`;
+  }
+  function kidWishes(k) {
+    const list = S.items.filter((it) => it.kidId === k.id).sort((a, b) => (a.status === 'bought') - (b.status === 'bought') || byDue(a, b));
+    return `<h2 class="ksec">${esc(k.name)}'s wishes</h2>
+      ${list.map((it) => wishRow(it, false)).join('') || `<p class="khint">Nothing on ${esc(k.name)}'s list yet.</p>`}
+      <button type="button" class="primary kidbtn" data-wish-add>Add a wish for ${esc(k.name)}</button>`;
+  }
+  function wishRow(it, withKid) {
+    const k = kidById(it.kidId);
+    const c = k ? kidColor(k) : '#5B2A9E';
+    const sub = itemSub(it, withKid);
+    const right = it.status === 'open' ? `<span class="getit" data-claim="${esc(it.id)}">I'll get it</span>`
+      : `<span class="pill ${it.status}">${esc(statusText(it))}</span>`;
+    return `<div class="wrow ${it.status}" data-id="${esc(it.id)}" role="button" tabindex="0" style="--c:${c};--cs:${tint(c, 0.86)}">
+      <span class="wicon">${GIFT}</span><span class="txt"><b>${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${right}</div>`;
+  }
+  $$('#k-tabs [data-ktab]').forEach((b) => b.addEventListener('click', () => { ktab = b.dataset.ktab; drawKid(); }));
+  $('#k-body').addEventListener('click', async (e) => {
+    const t = e.target, k = kidById(kidId);
+    if (!k) return;
+    let el;
+    if ((el = t.closest('[data-size]'))) return openSizeForm(k.id, el.dataset.size);
+    if (t.closest('[data-size-add]')) return openSizeForm(k.id, null);
+    if ((el = t.closest('[data-height]'))) return openHeightForm(k.id, el.dataset.height);
+    if (t.closest('[data-height-add]')) return openHeightForm(k.id, null);
+    if (t.closest('[data-fav]')) return openFavForm(k.id);
+    if ((el = t.closest('[data-love]'))) return openLoveForm(k.id, +el.dataset.love);
+    if (t.closest('[data-love-add]')) return openLoveForm(k.id, null);
+    if (t.closest('[data-style]')) return openStyleForm(k.id);
+    if ((el = t.closest('[data-note]'))) return openNoteForm(k.id, el.dataset.note);
+    if (t.closest('[data-note-add]')) return openNoteForm(k.id, null);
+    if ((el = t.closest('[data-date]'))) return openDateForm(k.id, el.dataset.date);
+    if (t.closest('[data-wish-add]')) return openAdd(k.id);
+    if ((el = t.closest('[data-claim]'))) { e.stopPropagation(); return claim(el.dataset.claim); }
+    if ((el = t.closest('.wrow'))) return openItem(el.dataset.id);
+  });
+  $('#k-editbtn').addEventListener('click', () => openKidForm(kidId));
+  $('#k-photo').addEventListener('click', () => pickPhoto(kidId));
+
+  /* ================= Forms in the bottom sheet ================= */
+  let formSubmit = null, formDelete = null;
+  // fields: {id, label, type: text|number|date|textarea|chips|swatches, value, options, placeholder, max}
+  function openForm({ title, fields, save = 'Save', onSubmit, onDelete, deleteLabel = 'Remove' }) {
+    $('#form-title').textContent = title;
+    $('#form-body').innerHTML = fields.map((f) => {
+      const id = 'ff-' + f.id;
+      if (f.type === 'chips' || f.type === 'swatches') {
+        return `<fieldset class="ffield"><legend>${esc(f.label)}</legend><div class="chips">${f.options.map(([val, lab, hex]) =>
+          `<label class="chip ${f.type === 'swatches' ? 'swatch' : ''}"><input type="radio" name="${id}" value="${esc(val)}" ${String(val) === String(f.value ?? '') ? 'checked' : ''}><span>${hex ? `<i style="background:${okHex(hex) || '#ccc'}"></i>` : ''}${esc(lab)}</span></label>`).join('')}</div></fieldset>`;
+      }
+      if (f.type === 'textarea') return `<label class="field">${esc(f.label)}<textarea id="${id}" maxlength="${f.max || 200}" rows="3" placeholder="${esc(f.placeholder || '')}">${esc(f.value || '')}</textarea></label>`;
+      return `<label class="field">${esc(f.label)}<input id="${id}" type="${f.type === 'number' ? 'text' : f.type}" ${f.type === 'number' ? 'inputmode="decimal"' : ''} maxlength="${f.max || 40}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder || '')}" autocomplete="off"></label>`;
+    }).join('');
+    $('#form-save').textContent = save;
+    formSubmit = () => {
+      const vals = {};
+      for (const f of fields) {
+        if (f.type === 'chips' || f.type === 'swatches') { const c = $(`#form-body input[name="ff-${f.id}"]:checked`); vals[f.id] = c ? c.value : ''; }
+        else vals[f.id] = $('#ff-' + f.id).value.trim();
+      }
+      return onSubmit(vals);
+    };
+    formDelete = onDelete || null;
+    $('#form-delete').hidden = !onDelete;
+    $('#form-delete').textContent = deleteLabel;
+    openSheet('form');
+    const first = $('#form-body input:not([type=radio]), #form-body textarea');
+    if (first) setTimeout(() => first.focus(), 320);
+  }
+  $('#f-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!formSubmit) return;
+    const res = await formSubmit();
+    if (res === false) return;
+    closeSheet(() => toast(typeof res === 'string' ? res : 'Saved'));
+  });
+  $('#form-delete').addEventListener('click', async () => {
+    if (!formDelete) return;
+    await formDelete();
+    closeSheet(() => toast('Removed'));
+  });
+
+  const SIZE_PRESETS = ['Shirts', 'Pants', 'Shoes', 'Pajamas', 'Jacket', 'Underwear', 'Socks', 'Hat', 'Gloves', 'Dress'];
+  function openSizeForm(kid, sizeId) {
+    const k = kidById(kid), z = sizeId && k.sizes.find((x) => x.id === sizeId);
+    const used = new Set(k.sizes.map((x) => x.label));
+    openForm({
+      title: z ? `${k.name}'s ${z.label.toLowerCase()} size` : `Add a size for ${k.name}`,
+      fields: [
+        ...(z ? [] : [{ id: 'preset', label: 'What kind?', type: 'chips', options: SIZE_PRESETS.filter((p) => !used.has(p)).map((p) => [p, p]).concat([['other', 'Something else']]) },
+          { id: 'label', label: 'Name it (if something else)', type: 'text', max: 20, placeholder: 'Swimsuit' }]),
+        { id: 'value', label: 'Size', type: 'text', value: z ? z.value : '', max: 16, placeholder: 'e.g. 5T, 13, M' }
+      ],
+      onSubmit: async (v) => {
+        if (!v.value) { toast('Type the size'); return false; }
+        const label = z ? z.label : (v.preset && v.preset !== 'other' ? v.preset : v.label);
+        if (!label) { toast('Pick what kind of size'); return false; }
+        await updateKid(kid, (c) => {
+          const ex = c.sizes.find((x) => x.id === (z && z.id));
+          if (ex) Object.assign(ex, { value: v.value, at: Date.now(), by: me() });
+          else c.sizes.push({ id: 'sz' + uid(), label, value: v.value, at: Date.now(), by: me() });
+        });
+        await logEvent('size', `${label.toLowerCase()} size to ${v.value}`, kid);
+      },
+      onDelete: z ? () => updateKid(kid, (c) => { c.sizes = c.sizes.filter((x) => x.id !== z.id); }) : null
+    });
+  }
+  function openHeightForm(kid, markId) {
+    const k = kidById(kid), m = markId && k.heights.find((x) => x.id === markId);
+    openForm({
+      title: m ? `Height mark from ${monthShort(m.at)}` : `Add a height mark for ${k.name}`,
+      fields: [{ id: 'in', label: 'Height in inches', type: 'number', value: m ? m.in : '', max: 6, placeholder: 'e.g. 43.5' }],
+      onSubmit: async (v) => {
+        const n = parseFloat(v.in.replace(',', '.'));
+        if (!(n > 10 && n < 90)) { toast('Type the height in inches, like 43.5'); return false; }
+        await updateKid(kid, (c) => {
+          const ex = m && c.heights.find((x) => x.id === m.id);
+          if (ex) ex.in = n; else c.heights.push({ id: 'ht' + uid(), in: n, at: Date.now(), by: me() });
+        });
+        if (!m) await logEvent('height', fmtIn(n), kid);
+      },
+      onDelete: m ? () => updateKid(kid, (c) => { c.heights = c.heights.filter((x) => x.id !== m.id); }) : null
+    });
+  }
+  function openFavForm(kid) {
+    const k = kidById(kid);
+    openForm({
+      title: `${k.name}'s favorite color`,
+      fields: [
+        { id: 'hex', label: 'Pick it', type: 'swatches', value: k.favColor || '', options: FAV_COLORS.map(([n, h]) => [h, n, h]) },
+        { id: 'name', label: 'In their words (optional)', type: 'text', value: k.favColorName || '', max: 30, placeholder: 'Green, any green' }
+      ],
+      onSubmit: async (v) => {
+        const pick = FAV_COLORS.find((f) => f[1] === v.hex);
+        await updateKid(kid, (c) => { c.favColor = v.hex || null; c.favColorName = v.name || (pick ? pick[0] : ''); });
+      }
+    });
+  }
+  function openLoveForm(kid, i) {
+    const k = kidById(kid), cur = i != null ? k.loves[i] : null;
+    openForm({
+      title: cur ? 'Change or remove' : `What does ${k.name} love right now?`,
+      fields: [{ id: 'love', label: 'Something they love', type: 'text', value: cur || '', max: 40, placeholder: 'Dinosaurs, mac and cheese, horses' }],
+      onSubmit: async (v) => {
+        if (!v.love) { toast('Type something they love'); return false; }
+        await updateKid(kid, (c) => { if (cur != null) c.loves[i] = v.love; else c.loves.push(v.love); });
+        if (cur == null) await logEvent('profile', v.love, kid);
+      },
+      onDelete: cur != null ? () => updateKid(kid, (c) => { c.loves.splice(i, 1); }) : null
+    });
+  }
+  function openStyleForm(kid) {
+    const k = kidById(kid);
+    openForm({
+      title: `${k.name}'s style`,
+      fields: [{ id: 'style', label: 'What they like to wear, and refuse to wear', type: 'textarea', value: k.style || '', max: 200, placeholder: 'Soft and comfy, no buttons, loves loud shirts' }],
+      onSubmit: async (v) => { await updateKid(kid, (c) => { c.style = v.style; }); }
+    });
+  }
+  function openNoteForm(kid, noteId) {
+    const k = kidById(kid), n = noteId && k.notes.find((x) => x.id === noteId);
+    openForm({
+      title: n ? 'Note' : `Add a note about ${k.name}`,
+      fields: [
+        { id: 'type', label: 'Kind', type: 'chips', value: n ? n.type : 'note', options: NOTE_TYPES },
+        { id: 'text', label: 'Note', type: 'text', value: n ? n.text : '', max: 80, placeholder: 'Peanuts. EpiPen is in his backpack.' }
+      ],
+      onSubmit: async (v) => {
+        if (!v.text) { toast('Type the note'); return false; }
+        await updateKid(kid, (c) => {
+          const ex = n && c.notes.find((x) => x.id === n.id);
+          if (ex) Object.assign(ex, { type: v.type || 'note', text: v.text });
+          else c.notes.push({ id: 'nt' + uid(), type: v.type || 'note', text: v.text, at: Date.now(), by: me() });
+        });
+      },
+      onDelete: n ? () => updateKid(kid, (c) => { c.notes = c.notes.filter((x) => x.id !== n.id); }) : null
+    });
+  }
+  function openDateForm(kid, dateId) {
+    const k = kid && kidById(kid), d = dateId && k && k.dates.find((x) => x.id === dateId);
+    const kids = S.kids;
+    openForm({
+      title: d ? 'Date' : 'Add a date',
+      fields: [
+        { id: 'text', label: "What's happening?", type: 'text', value: d ? d.text : '', max: 60, placeholder: 'School picture day' },
+        { id: 'date', label: 'When', type: 'date', value: d ? d.date : '' },
+        ...(kids.length > 1 && !d ? [{ id: 'kid', label: 'Who is it for?', type: 'chips', value: kid || '', options: kids.map((x) => [x.id, x.name]) }] : [])
+      ],
+      onSubmit: async (v) => {
+        if (!v.text) { toast("Say what's happening"); return false; }
+        if (!v.date) { toast('Pick the date'); return false; }
+        const target = d ? kid : (kids.length > 1 ? v.kid : kids[0] && kids[0].id);
+        if (!target) { toast('Pick who it is for'); return false; }
+        await updateKid(target, (c) => {
+          const ex = d && c.dates.find((x) => x.id === d.id);
+          if (ex) Object.assign(ex, { text: v.text, date: v.date });
+          else c.dates.push({ id: 'dt' + uid(), text: v.text, date: v.date, by: me() });
+        });
+      },
+      onDelete: d ? () => updateKid(kid, (c) => { c.dates = c.dates.filter((x) => x.id !== d.id); }) : null
+    });
+  }
+  function openKidForm(kid) {
+    const k = kidById(kid);
+    openForm({
+      title: `Edit ${k.name}`,
+      fields: [
+        { id: 'name', label: 'Name', type: 'text', value: k.name, max: 30 },
+        { id: 'birthday', label: 'Birthday', type: 'date', value: k.birthday || '' },
+        { id: 'school', label: 'School or class (optional)', type: 'text', value: k.school || '', max: 40, placeholder: 'Kindergarten, Room 4' },
+        { id: 'color', label: 'Their color in TwoNest', type: 'swatches', value: kidColor(k), options: KID_COLORS.map((h, i) => [h, ['Red', 'Teal', 'Purple', 'Blue', 'Green', 'Pink', 'Orange', 'Indigo'][i], h]) }
+      ],
+      onSubmit: async (v) => {
+        if (!v.name) { toast('Add their name'); return false; }
+        if (v.birthday && v.birthday > todayStr()) { toast("That birthday hasn't happened yet"); return false; }
+        await updateKid(kid, (c) => { c.name = v.name; c.birthday = v.birthday || null; c.school = v.school; c.color = okHex(v.color) || c.color; });
+      }
+    });
+  }
+
+  // Photos: shrunk on the phone, encrypted like everything else, stored apart from the profile.
+  function pickPhoto(kid) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.addEventListener('change', async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const data = await shrinkPhoto(file);
+        await TN.put({ id: 'ph-' + kid, kind: 'photo', kidId: kid, data });
+        toast('Photo saved');
+      } catch (e) { toast("Couldn't use that photo. Try another one."); }
+    });
+    input.click();
+  }
+  function shrinkPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const side = 320, s = Math.min(img.width, img.height);
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = side;
+        cv.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, side, side);
+        URL.revokeObjectURL(url);
+        let q = 0.82, out = cv.toDataURL('image/jpeg', q);
+        while (out.length > 90000 && q > 0.4) { q -= 0.12; out = cv.toDataURL('image/jpeg', q); }
+        resolve(out);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+      img.src = url;
+    });
+  }
+
+  /* ================= Wishes ================= */
   function drawList() {
     if (filter !== 'all' && !S.kids.some((k) => k.id === filter)) filter = 'all';
     const opts = [{ id: 'all', name: 'All' }].concat(S.kids.map((k) => ({ id: k.id, name: k.name })));
@@ -603,33 +1041,63 @@
     const shown = S.items.filter((it) => filter === 'all' || it.kidId === filter || !it.kidId).sort(byDue);
     const active = shown.filter((it) => it.status !== 'bought');
     const done = shown.filter((it) => it.status === 'bought');
-    const card = (it) => {
-      const sub = itemSub(it, S.kids.length > 1 || !it.kidId);
-      return `<button type="button" class="item ${it.status === 'theirs' ? 'mine' : it.status}" data-id="${esc(it.id)}">
-        <span class="txt"><b>${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
-        <span class="pill ${it.status === 'theirs' ? 'mine' : it.status}">${esc(statusText(it))}</span>
-      </button>`;
-    };
     if (!shown.length) {
       $('#l-items').innerHTML = `
         <div class="empty">
-          <svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="46" fill="var(--soft)"/><rect x="26" y="40" width="44" height="32" rx="5" fill="var(--gift)" stroke="var(--brand)" stroke-width="3"/><rect x="22" y="32" width="52" height="11" rx="3" fill="var(--gift)" stroke="var(--brand)" stroke-width="3"/><path d="M48 32v40" stroke="var(--brand)" stroke-width="3"/><path d="M48 32c-4-10-16-10-14-2s14 2 14 2c0 0 12 6 14-2s-10-8-14 2" fill="none" stroke="var(--brand)" stroke-width="3" stroke-linejoin="round"/></svg>
-          <b>Nothing on the list yet</b>
+          <span class="emptyicon">${GIFT}</span>
+          <b>No wishes yet</b>
           <span>Tap + to add the first thing your child wants or needs.</span>
         </div>`;
       return;
     }
+    const withKid = S.kids.length > 1;
     $('#l-items').innerHTML =
-      (active.length ? active.map(card).join('') : '<p class="section-label">Everything here is bought.</p>') +
-      (done.length ? '<p class="section-label">Bought</p>' + done.map(card).join('') : '');
+      (active.length ? active.map((it) => wishRow(it, withKid)).join('') : '<p class="section-label">Everything here is covered.</p>') +
+      (done.length ? '<p class="section-label">Got it</p>' + done.map((it) => wishRow(it, withKid)).join('') : '');
   }
   $('#l-filter').addEventListener('change', (e) => { filter = e.target.value; drawList(); });
-  $('#l-items').addEventListener('click', (e) => { const b = e.target.closest('.item'); if (b) openItem(b.dataset.id); });
+  $('#l-items').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-claim]');
+    if (c) { claim(c.dataset.claim); return; }
+    const b = e.target.closest('.wrow'); if (b) openItem(b.dataset.id);
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('wrow')) { e.preventDefault(); e.target.click(); }
+  });
 
-  /* ================= Kids tab ================= */
-  function drawKidsTab() { $('#k-cards').innerHTML = S.kids.map(kidCard).join(''); }
-  $('#k-cards').addEventListener('click', (e) => { const k = e.target.closest('[data-kid]'); if (k) showList(k.dataset.kid); });
-  $('#k-edit').addEventListener('click', () => go('kids'));
+  /* ================= Coming up ================= */
+  function drawSoon() {
+    const today = todayStr(), list = [];
+    for (const k of S.kids) {
+      const nb = nextBirthday(k);
+      if (nb) list.push({ date: nb.date, days: nb.days, text: `${k.name} turns ${nb.turns}`, kid: k, type: 'bday' });
+      for (const d of k.dates) if (d.date >= today) list.push({ date: d.date, days: dayNum(d.date) - dayNum(today), text: d.text, kid: k, type: 'date', id: d.id });
+    }
+    for (const it of S.items) if (it.by && it.by >= today && it.status !== 'bought') list.push({ date: it.by, days: dayNum(it.by) - dayNum(today), text: `${it.title} needed`, kid: kidById(it.kidId), type: 'item', id: it.id });
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    if (!list.length) {
+      $('#soon').innerHTML = `<div class="empty"><span class="emptyicon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><b>Nothing coming up yet</b><span>Add birthdays on each kid's page, or tap "+ Add a date" for school events and visits.</span></div>`;
+      return;
+    }
+    const attrs = (x) => x.type === 'item' ? `data-item="${esc(x.id)}"` : x.type === 'date' ? `data-date="${esc(x.id)}" data-kid="${esc(x.kid.id)}"` : `data-kid="${esc(x.kid.id)}"`;
+    const big = list[0];
+    const when = (x) => x.days === 0 ? 'Today' : x.days === 1 ? 'Tomorrow' : `${x.days} days`;
+    $('#soon').innerHTML = `
+      <button type="button" class="soonbig" ${attrs(big)}><b>${esc(when(big))}</b><span>${big.days > 1 ? 'until ' : ''}${esc(big.text)}</span><small>${esc(niceDate(big.date))}</small></button>
+      ${list.slice(1).map((x) => {
+        const [, m, d] = x.date.split('-').map(Number);
+        const mon = new Date(2000, m - 1, 1).toLocaleDateString(undefined, { month: 'short' });
+        return `<button type="button" class="srow" ${attrs(x)} style="--c:${x.kid ? kidColor(x.kid) : '#5B2A9E'}"><span class="sday"><small>${esc(mon)}</small><b>${d}</b></span><span class="txt"><b>${esc(x.text)}</b><small>${esc(x.kid ? x.kid.name + ' · ' : '')}in ${esc(plural(x.days, 'day', 'days'))}</small></span></button>`;
+      }).join('')}`;
+  }
+  $('#soon').addEventListener('click', (e) => {
+    const el = e.target.closest('button');
+    if (!el) return;
+    if (el.dataset.item) return openItem(el.dataset.item);
+    if (el.dataset.date) return openDateForm(el.dataset.kid, el.dataset.date);
+    if (el.dataset.kid) return openKid(el.dataset.kid);
+  });
+  $('#soon-add').addEventListener('click', () => openDateForm(null, null));
 
   /* ================= Settings tab ================= */
   $('#set-edit').addEventListener('click', () => go('me'));
@@ -663,17 +1131,18 @@
     });
   });
 
-  /* ================= Adding and changing items ================= */
-  const redraw = () => { if (enter[current] && isTab(current)) enter[current](); };
+  /* ================= Adding and changing wishes ================= */
+  const redraw = () => { if (enter[current] && (isTab(current) || current === 'kid')) enter[current](); };
 
-  function openAdd() {
+  function openAdd(forKid) {
     $('#f-add').reset();
     const kids = S.kids;
     $('#add-kids-wrap').hidden = kids.length < 2;
-    const pre = current === 'list' && filter !== 'all' ? filter : (kids.length === 1 ? kids[0].id : '');
+    const pre = forKid || (current === 'list' && filter !== 'all' ? filter : (current === 'kid' ? kidId : (kids.length === 1 ? kids[0].id : '')));
     $('#add-kids').innerHTML = kids.map((k) => `
       <label class="chip"><input type="radio" name="ak" value="${esc(k.id)}" ${k.id === pre ? 'checked' : ''}><span>${esc(k.name)}</span></label>`).join('') +
       (kids.length > 1 ? `<label class="chip"><input type="radio" name="ak" value=""><span>Everyone</span></label>` : '');
+    $('#add-title').textContent = pre && kidById(pre) ? `Add a wish for ${kidById(pre).name}` : 'Add a wish';
     openSheet('add');
     setTimeout(() => $('#add-title-in').focus(), 320);
   }
@@ -681,18 +1150,18 @@
     e.preventDefault();
     const title = $('#add-title-in').value.trim();
     if (!title) { toast('Say what it is'); $('#add-title-in').focus(); return; }
-    let kidId = S.kids.length === 1 ? S.kids[0].id : null;
+    let kid = S.kids.length === 1 ? S.kids[0].id : null;
     if (S.kids.length > 1) {
       const picked = $('#add-kids input:checked');
       if (!picked) { toast('Pick who it is for'); return; }
-      kidId = picked.value || null;
+      kid = picked.value || null;
     }
     await TN.put({
-      id: 'it' + uid(), kind: 'item', title, kidId,
+      id: 'it' + uid(), kind: 'item', title, kidId: kid,
       note: $('#add-note').value.trim(), by: $('#add-date').value || '',
       created: Date.now(), addedBy: me(), claimedBy: null, boughtAt: null, boughtBy: null
     });
-    await logEvent('add', title, kidId);
+    await logEvent('add', title, kid);
     closeSheet(() => toast('Added'));
   });
 
@@ -706,6 +1175,45 @@
     await TN.put(next);
     await logEvent(to, it.title, it.kidId);
   }
+  async function claim(id) {
+    const before = S.items.find((x) => x.id === id);
+    if (!before) return;
+    await changeStatus(id, 'mine');
+    celebrate(id, 'mine', before.status);
+  }
+
+  // The "You've got it!" moment
+  let yayOpen = false, yayUndo = null;
+  function celebrate(id, to, prevStatus) {
+    const it = S.items.find((x) => x.id === id);
+    if (!it) return;
+    const others = S.members.filter((m) => m.id !== me()).map((m) => m.label);
+    const who = others.length ? others.join(' and ') : 'Your co-parent';
+    const forKid = it.kidId ? ` for ${kidName(it.kidId)}` : '';
+    $('#yay-title').textContent = to === 'bought' ? 'Bought it!' : "You've got it!";
+    $('#yay-text').textContent = to === 'bought'
+      ? `${it.title}${forKid} is marked as bought. ${who} can see it now.`
+      : `${it.title}${forKid} is yours. ${who} can see it now, so nobody buys it twice.`;
+    $('#yay-item').innerHTML = wishRow(it, true);
+    yayUndo = async () => {
+      const back = prevStatus === 'mine' ? 'mine' : 'open';
+      await changeStatus(id, back);
+    };
+    yayOpen = true;
+    $('#yay').hidden = false;
+    $('#yay').classList.remove('go'); void $('#yay').offsetWidth; $('#yay').classList.add('go');
+    history.pushState({ v: current, kid: kidId, yay: 1 }, '');
+    $('#yay-done').focus({ preventScroll: true });
+    try { navigator.vibrate && navigator.vibrate([12, 40, 12]); } catch (e) {}
+  }
+  function hideYay() { yayOpen = false; $('#yay').hidden = true; }
+  $('#yay-done').addEventListener('click', () => { if (yayOpen) history.back(); });
+  $('#yay-undo').addEventListener('click', async () => {
+    if (yayUndo) await yayUndo();
+    yayUndo = null;
+    if (yayOpen) history.back();
+    toast('Undone');
+  });
 
   let itemId = null;
   function openItem(id) {
@@ -728,9 +1236,9 @@
   $('#item-actions').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-to]');
     if (!b) return;
-    const msg = b.dataset.msg;
-    await changeStatus(itemId, b.dataset.to);
-    closeSheet(() => toast(msg));
+    const msg = b.dataset.msg, to = b.dataset.to, prev = (S.items.find((x) => x.id === itemId) || {}).status, id = itemId;
+    await changeStatus(id, to);
+    closeSheet(() => { if (to === 'mine' || to === 'bought') celebrate(id, to, prev); else toast(msg); });
   });
   $('#item-remove').addEventListener('click', async () => {
     const it = S.items.find((x) => x.id === itemId);
@@ -755,7 +1263,7 @@
     },
     kids() {
       const src = TN.isUnlocked() ? S.kids : draft.kids;
-      kidDraft = src && src.length ? src.map((k) => ({ ...k })) : [blankKid()];
+      kidDraft = src && src.length ? src.map((k) => ({ id: k.id, name: k.name, created: k.created, clothes: k.sizes ? sizeVal(k, 'Clothes') : k.clothes || '', shoes: k.sizes ? sizeVal(k, 'Shoes') : k.shoes || '' })) : [blankKid()];
       drawKids();
       $('#v-kids .steps').hidden = TN.isUnlocked();
       $('#v-kids .foot .primary').textContent = TN.isUnlocked() ? 'Save' : 'Continue';
@@ -795,7 +1303,8 @@
     },
     home() { drawHome(); },
     list() { drawList(); },
-    kidstab() { drawKidsTab(); },
+    soon() { drawSoon(); },
+    kid() { drawKid(); },
     settings() {
       const my = S.me || { name: '', label: '' };
       $('#s-avatar').textContent = my.name.charAt(0).toUpperCase();

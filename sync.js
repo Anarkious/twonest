@@ -161,7 +161,18 @@ window.TN = (() => {
       try { rows.set(r.id, { ...r, obj: await unseal(r.iv, r.data) }); } catch (e) {}
     }
   }
+  // The server sign-in lasts an hour. Phones pause timers in the background, so renew it
+  // before talking to the server instead of trusting the automatic timer.
+  async function freshSession() {
+    if (!sb) return;
+    try {
+      const { data } = await sb.auth.getSession();
+      const s = data && data.session;
+      if (s && s.expires_at && s.expires_at * 1000 - Date.now() < 120000) await sb.auth.refreshSession();
+    } catch (e) {}
+  }
   async function pull() {
+    await freshSession();
     const { data, error } = await sb.from('records').select('id,iv,data,deleted,updated_at').eq('family_id', device.familyId);
     if (error) throw error;
     let changed = false;
@@ -170,6 +181,7 @@ window.TN = (() => {
   }
   async function flush() {
     if (!online || !sb) return;
+    await freshSession();
     for (const id of [...outbox]) {
       const r = rows.get(id);
       if (!r) { outbox.delete(id); continue; }
@@ -424,6 +436,6 @@ window.TN = (() => {
     put, remove, makeInvite, makeRecoveryKey, leaveAndForget,
     list: () => [...rows.values()].filter((r) => !r.deleted).map((r) => ({ ...r.obj, _at: r.updated_at })),
     onChange: (f) => { listeners.add(f); return () => listeners.delete(f); },
-    retry: async () => { if (sb && familyKey) { try { await pull(); await flush(); } catch (e) {} } }
+    retry: async () => { if (sb && familyKey && online) { try { await pull(); await flush(); subscribe(); } catch (e) {} } }
   };
 })();

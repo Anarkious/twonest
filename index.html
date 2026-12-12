@@ -6,7 +6,7 @@
 <title>TwoNest</title>
 <meta name="description" content="One shared wish list for co-parents in two homes.">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#F7F3FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#FFF8EE" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1B1326" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,8 +17,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <div id="app">
@@ -221,27 +221,45 @@
   </div>
 </section>
 
-<!-- ============ Home (dashboard) ============ -->
+<!-- ============ Family (landing) ============ -->
 <section id="v-home" class="view tab" hidden>
-  <div class="scroller"><div id="home" class="pad"></div></div>
+  <div id="home" class="fam"></div>
 </section>
 
-<!-- ============ The list ============ -->
+<!-- ============ Wishes ============ -->
 <section id="v-list" class="view tab" hidden>
-  <header class="lhead"><h2>Our list</h2></header>
-  <div id="l-filter" class="filter" role="group" aria-label="Show items for"></div>
+  <header class="lhead"><h2>Wishes</h2></header>
+  <div id="l-filter" class="filter" role="group" aria-label="Show wishes for"></div>
   <div class="scroller"><div id="l-items" class="items"></div></div>
 </section>
 
-<!-- ============ Kids ============ -->
-<section id="v-kidstab" class="view tab" hidden>
-  <header class="lhead"><h2>Kids</h2></header>
-  <div class="scroller">
-    <div class="pad">
-      <div id="k-cards" class="kidgrid"></div>
-      <button id="k-edit" class="secondary" type="button">Edit kids and sizes</button>
+<!-- ============ Coming up ============ -->
+<section id="v-soon" class="view tab" hidden>
+  <header class="lhead"><h2>Coming up</h2><button id="soon-add" class="pillbtn" type="button">+ Add a date</button></header>
+  <div class="scroller"><div id="soon" class="items"></div></div>
+</section>
+
+<!-- ============ One child (locked, tabs) ============ -->
+<section id="v-kid" class="view" hidden>
+  <div class="khero">
+    <svg class="khero-art" viewBox="0 0 390 200" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><circle cx="360" cy="30" r="70"/><circle cx="10" cy="190" r="50"/></svg>
+    <div class="khero-bar">
+      <button class="roundbtn back" type="button" aria-label="Back to family"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="k-editbtn" class="roundbtn" type="button" aria-label="Edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>
+    </div>
+    <div class="khero-who">
+      <button id="k-photo" class="kphoto" type="button" aria-label="Change photo"></button>
+      <div class="khero-txt"><h1 id="k-name"></h1><span id="k-age"></span><small id="k-school"></small></div>
     </div>
   </div>
+  <div id="k-tabs" class="ktabs" role="tablist" aria-label="About this child">
+    <button role="tab" type="button" data-ktab="sizes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l4 2 4-2 4 4-3 3v9H7v-9L4 8z"/></svg>Sizes</button>
+    <button role="tab" type="button" data-ktab="height"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V3M8 5h4M8 9h3M8 13h4M8 17h3M17 18V6M14 9l3-3 3 3"/></svg>Height</button>
+    <button role="tab" type="button" data-ktab="loves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>Loves</button>
+    <button role="tab" type="button" data-ktab="notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16h.01M10.3 3.9L2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>Notes</button>
+    <button role="tab" type="button" data-ktab="wishes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM2 7h20v3H2zM12 7v13M12 7c-2-4-6-4-5-1M12 7c2-4 6-4 5-1"/></svg>Wishes</button>
+  </div>
+  <div id="k-body" class="kbody scroller" role="tabpanel"></div>
 </section>
 
 <!-- ============ Settings ============ -->
@@ -262,10 +280,10 @@
 
 <!-- ============ Tab bar ============ -->
 <nav id="tabs" class="tabs" aria-label="Main" hidden>
-  <button class="tabbtn" type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Home</span></button>
-  <button class="tabbtn" type="button" data-tab="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span>List</span></button>
-  <div class="tabmid"><button id="t-add" class="tabadd" type="button" aria-label="Add an item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
-  <button class="tabbtn" type="button" data-tab="kidstab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15 14.5c3 0 6 2 6 5.5"/></svg><span>Kids</span></button>
+  <button class="tabbtn" type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3"/><circle cx="16" cy="7" r="3"/><circle cx="12" cy="16" r="3"/><path d="M8 10v2l4 2M16 10v2l-4 2"/></svg><span>Family</span></button>
+  <button class="tabbtn" type="button" data-tab="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM2 7h20v3H2zM12 7v13M12 7c-2-4-6-4-5-1M12 7c2-4 6-4 5-1"/></svg><span>Wishes</span></button>
+  <div class="tabmid"><button id="t-add" class="tabadd" type="button" aria-label="Add a wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <button class="tabbtn" type="button" data-tab="soon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Coming up</span></button>
   <button class="tabbtn" type="button" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span></button>
 </nav>
 
@@ -311,6 +329,16 @@
     <button id="item-remove" class="link danger" type="button">Remove from list</button>
   </section>
 
+  <section class="panel scroller" data-sheet="form" role="dialog" aria-modal="true" aria-labelledby="form-title" hidden>
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="form-title"></h2>
+    <form id="f-form" novalidate>
+      <div id="form-body"></div>
+      <button id="form-save" class="primary" type="submit">Save</button>
+      <button id="form-delete" class="link danger" type="button" hidden>Remove</button>
+    </form>
+  </section>
+
   <section class="panel scroller" data-sheet="recovery" role="dialog" aria-modal="true" aria-labelledby="rec-title" hidden>
     <span class="grabber" aria-hidden="true"></span>
     <h2 id="rec-title">Recovery key</h2>
@@ -334,10 +362,27 @@
   </section>
 </div>
 
+<!-- ============ Celebration ============ -->
+<div id="yay" class="yay" role="dialog" aria-modal="true" aria-labelledby="yay-title" hidden>
+  <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="yay-top">
+    <span class="yay-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
+    <h1 id="yay-title">You've got it!</h1>
+    <p id="yay-text"></p>
+  </div>
+  <div class="yay-sheet">
+    <div id="yay-item"></div>
+    <div class="pair">
+      <button id="yay-undo" class="secondary" type="button">Undo</button>
+      <button id="yay-done" class="primary" type="button">Done</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="sync.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="sync.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
