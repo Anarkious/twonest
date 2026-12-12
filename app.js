@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '37';
+  const APP_VERSION = '38';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -541,8 +541,8 @@
       }).join('');
       return `<g class="lw-home" transform="translate(${x.toFixed(0)} 330)"><path d="M0 44 L42 8 L84 44 Z" fill="${h.color}"/><rect x="8" y="42" width="68" height="62" rx="5" fill="#FFFFFF"/>${wins}<rect x="34" y="80" width="16" height="24" rx="3" fill="${h.door}"/></g>`;
     };
-    const flowers = [[140, 470, '#F7C6D9', 1], [226, 484, '#FFF0B8', 1.1], [60, 494, '#D9CFFB', 1.2], [330, 480, '#F7C6D9', 1.3], [180, 516, '#D9CFFB', 1.4], [290, 520, '#FFF0B8', 1.5],
-      [40, 600, '#F7C6D9', 1.15], [120, 640, '#FFF0B8', 1.25], [250, 610, '#D9CFFB', 1.35], [350, 650, '#F7C6D9', 1.45], [90, 720, '#D9CFFB', 1.55], [300, 740, '#FFF0B8', 1.6]]
+    const flowers = [[140, 470, '#F7C6D9', 1.7], [226, 484, '#FFF0B8', 1.87], [60, 494, '#D9CFFB', 2.04], [330, 480, '#F7C6D9', 2.21], [180, 516, '#D9CFFB', 2.38], [290, 520, '#FFF0B8', 2.55],
+      [40, 600, '#F7C6D9', 1.95], [120, 640, '#FFF0B8', 2.12], [250, 610, '#D9CFFB', 2.29], [350, 650, '#F7C6D9', 2.46], [90, 720, '#D9CFFB', 2.63], [300, 740, '#FFF0B8', 2.72]]
       .map(([x, y, c, d]) => `<g class="flower" style="transition-delay:${d}s"><path d="M${x} ${y} v12" stroke="#7FB77A" stroke-width="2"/><circle cx="${x}" cy="${y - 4}" r="4.5" fill="${c}"/></g>`).join('');
     const stars = [[40, 60, 1.6], [96, 34, 1.2], [150, 80, 1.8], [212, 40, 1.3], [262, 96, 1.5], [330, 54, 1.9], [356, 140, 1.2], [70, 150, 1.4], [190, 150, 1.1], [120, 196, 1.3], [300, 190, 1.5], [24, 230, 1.1]]
       .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
@@ -605,7 +605,7 @@
         }, calm ? 0 : 340);
       };
       v.addEventListener('pointerdown', finish);
-      setTimeout(finish, calm ? 600 : 2300);
+      setTimeout(finish, calm ? 600 : 4000);
     });
   }
 
