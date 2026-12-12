@@ -684,7 +684,7 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 /* Unlocking: your family's world. Night while locked; the fingerprint brings the sunrise, and the
    windows light up in each kid's color in the home where they are. No words. */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-#v-unlock{position:relative;overflow:hidden;background:#0F0C22}
+#v-unlock{overflow:hidden;background:#0F0C22}
 .lw{position:absolute;inset:0}
 .lw svg{display:block;width:100%;height:100%}
 .unl-print{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 64px);width:84px;height:84px;margin-left:-42px;border:0;border-radius:42px;
