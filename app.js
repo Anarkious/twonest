@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '15';
+  const APP_VERSION = '16';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -773,17 +773,31 @@
         <button type="button" class="fbtn" data-size-ok="${esc(stale.k.id)}|${esc(stale.z.id)}">Yes</button>
         <button type="button" class="fbtn dark" data-size-edit="${esc(stale.k.id)}|${esc(stale.z.id)}">Update</button></div>`);
     }
-    // Latest news from the other home
-    const news = S.log.find((ev) => ev.actor !== me() && Date.now() - ev.at < 14 * 86400000) || S.log[0];
-    if (news) {
-      const k = news.kidId && kidById(news.kidId);
-      cards.push(`<button type="button" class="fcard" ${k ? `data-kid="${esc(k.id)}"` : 'data-goto="list"'}><span class="ficon" style="--c:${k ? kidColor(k) : '#5B2A9E'};--cs:${tint(k ? kidColor(k) : '#5B2A9E', 0.86)}">${ICON[news.verb] || ICON.add}</span><span class="ftxt">${esc(eventText(news))}</span><time>${esc(ago(news.at))}</time></button>`);
+    // Something coming up soon: a birthday within 30 days, or a date within 2 weeks
+    const today = todayStr(), soon = [];
+    for (const k of S.kids) {
+      const nb = nextBirthday(k);
+      if (nb && nb.days <= 30) soon.push({ days: nb.days, text: nb.days === 0 ? `${k.name}'s birthday is today!` : `${k.name} turns ${nb.turns} in ${plural(nb.days, 'day', 'days')}`, k });
+      for (const d of k.dates) { const n = dayNum(d.date) - dayNum(today); if (n >= 0 && n <= 14) soon.push({ days: n, text: `${d.text} · ${n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'}`, k }); }
+    }
+    soon.sort((a, b) => a.days - b.days);
+    const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
+    if (soon[0]) cards.push(`<button type="button" class="fcard" data-goto-soon><span class="ficon" style="--c:${kidColor(soon[0].k)};--cs:${tint(kidColor(soon[0].k), 0.86)}">${CAL}</span><span class="ftxt"><b>${esc(soon[0].text)}</b></span></button>`);
+    // Latest news, the other home's first
+    const recent = S.log.filter((ev) => Date.now() - ev.at < 14 * 86400000);
+    const theirs = recent.filter((ev) => ev.actor !== me());
+    const news = [...theirs.slice(0, 2), ...recent.filter((ev) => ev.actor === me())].slice(0, 2);
+    if (!news.length && S.log[0]) news.push(S.log[0]);
+    for (const ev of news) {
+      const k = ev.kidId && kidById(ev.kidId);
+      const c = k ? kidColor(k) : '#12A39C';
+      cards.push(`<button type="button" class="fcard" ${k ? `data-kid="${esc(k.id)}"` : 'data-goto="list"'}><span class="ficon" style="--c:${c};--cs:${tint(c, 0.86)}">${ICON[ev.verb] || ICON.add}</span><span class="ftxt">${esc(eventText(ev))}</span><time>${esc(ago(ev.at))}</time></button>`);
     }
     const open = S.items.filter((it) => it.status === 'open').length;
-    if (open && cards.length < 2) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#12A39C;--cs:${tint('#12A39C', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
+    if (open && cards.length < 4) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#12A39C;--cs:${tint('#12A39C', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
     const empty = S.kids.find((k) => !k.birthday || !k.sizes.length || !k.loves.length);
-    if (empty && cards.length < 2) cards.push(`<button type="button" class="fcard" data-kid="${esc(empty.id)}"><span class="ficon" style="--c:${kidColor(empty)};--cs:${tint(kidColor(empty), 0.86)}">${ICON.profile}</span><span class="ftxt"><b>Fill in ${esc(empty.name)}'s page</b> birthday, sizes and favorite things</span></button>`);
-    return cards.slice(0, 2).join('');
+    if (empty && cards.length < 4) cards.push(`<button type="button" class="fcard" data-kid="${esc(empty.id)}"><span class="ficon" style="--c:${kidColor(empty)};--cs:${tint(kidColor(empty), 0.86)}">${ICON.profile}</span><span class="ftxt"><b>Fill in ${esc(empty.name)}'s page</b> birthday, sizes and favorite things</span></button>`);
+    return cards.slice(0, 4).join('');
   }
   function drawHome() {
     const others = S.members.filter((m) => m.id !== me());
@@ -813,7 +827,7 @@
         <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${kidOrder(members).map(kidNode).join('')}</div>
       </section>
       <section class="fresh"><h2>New from both homes</h2>${freshCards() || '<p class="quiet">Sizes, height marks and wishes either of you add show up here.</p>'}</section>`;
-    requestAnimationFrame(() => { drawTreeLines(); checkHearts(); });
+    requestAnimationFrame(() => { fitHome(); drawTreeLines(); checkHearts(); });
   }
   // Your own other kids sit on your side, shared kids in the middle, your co-parent's on their side.
   function kidOrder(members) {
@@ -823,6 +837,17 @@
       return i === 0 ? 0 : 2;
     };
     return S.kids.map((k, i) => [k, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  }
+  // Half the screen for the family chart, half for up to four cards: shrink the circles on
+  // short screens, and drop cards from the end if they don't fit.
+  function fitHome() {
+    const tree = $('#home .tree'), fresh = $('#home .fresh');
+    if (!tree || !fresh) return;
+    tree.classList.toggle('compact', tree.getBoundingClientRect().height < 330);
+    const bottom = fresh.getBoundingClientRect().bottom;
+    if (!bottom) return;
+    const cards = $$('.fcard', fresh);
+    for (let i = cards.length - 1; i > 0 && cards[i].getBoundingClientRect().bottom > bottom + 1; i--) cards[i].remove();
   }
   function drawTreeLines() {
     const tree = $('#home .tree');
@@ -862,6 +887,7 @@
     const ed = t.closest('[data-size-edit]');
     if (ed) { const [kid, sz] = ed.dataset.sizeEdit.split('|'); openSizeForm(kid, sz); return; }
     if (t.closest('[data-goto]')) { showList(); return; }
+    if (t.closest('[data-goto-soon]')) { selectTab('soon'); return; }
     if (t.closest('[data-invite]')) { go('invite'); return; }
     const ht = t.closest('[data-heart]');
     if (ht) { sendHeart(ht.dataset.heart); return; }
