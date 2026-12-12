@@ -177,6 +177,14 @@ window.TN = (() => {
     if (error) throw error;
     let changed = false;
     for (const r of data) changed = (await mergeRow(r)) || changed;
+    // When someone moves to a new browser, their old account id points to the new one.
+    try {
+      const mv = await sb.from('member_moves').select('old_id,new_id').eq('family_id', device.familyId);
+      if (!mv.error && Array.isArray(mv.data)) {
+        const next = {}; for (const m of mv.data) next[m.old_id] = m.new_id;
+        if (JSON.stringify(next) !== JSON.stringify(moves)) { moves = next; store(MOVES, moves); changed = true; }
+      }
+    } catch (e) {}
     if (changed) { saveCache(); emit(); }
   }
   async function flush() {
@@ -335,6 +343,8 @@ window.TN = (() => {
   }
   // Every open, step 2 (straight from the Unlock tap): fingerprint -> session and family key.
   let removed = false;
+  const MOVES = 'tn-moves';
+  let moves = load(MOVES) || {};
   async function unlock() {
     removed = false;
     if (!device || !device.familyId) throw new TNError('This phone is not set up.');
@@ -440,7 +450,7 @@ window.TN = (() => {
     isOnline: () => online,
     hasPrf: () => !!(device && device.prf),
     userId: () => device && device.userId,
-    prepareNew, registerPasskey, touchForKey, startFamily, joinFamily, recover, prepareUnlock, unlock, lock, wasRemoved: () => removed,
+    prepareNew, registerPasskey, touchForKey, startFamily, joinFamily, recover, prepareUnlock, unlock, lock, wasRemoved: () => removed, moves: () => moves,
     parseInvite, parseRecovery, parseCode,
     put, remove, makeInvite, makeRecoveryKey, leaveAndForget,
     list: () => [...rows.values()].filter((r) => !r.deleted).map((r) => ({ ...r.obj, _at: r.updated_at })),

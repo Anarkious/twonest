@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '30';
+  const APP_VERSION = '31';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -41,8 +41,18 @@
   // S is rebuilt from the decrypted records whenever anything changes, on either phone.
   let S = { me: null, members: [], kids: [], items: [], log: [], photos: {}, hearts: [] };
   const me = () => TN.userId();
+  // Ids of people who moved to a new browser are swapped for their current id, everywhere.
+  const ID_KEYS = new Set(['parent', 'by', 'claimedBy', 'boughtBy', 'from', 'to', 'addedBy', 'createdBy', 'who']);
+  function remapIds(v, mv) {
+    if (Array.isArray(v)) return v.map((x) => remapIds(x, mv));
+    if (!v || typeof v !== 'object') return v;
+    const o = {};
+    for (const k in v) o[k] = ID_KEYS.has(k) && typeof v[k] === 'string' && mv[v[k]] ? mv[v[k]] : remapIds(v[k], mv);
+    return o;
+  }
   function derive() {
-    const all = TN.list();
+    const mv = (TN.moves && TN.moves()) || {};
+    const all = Object.keys(mv).length ? TN.list().map((r) => remapIds(r, mv)) : TN.list();
     const members = all.filter((r) => r.kind === 'member');
     const kids = all.filter((r) => r.kind === 'kid').sort((a, b) => (a.created || 0) - (b.created || 0)).map(normKid);
     const photos = {};
