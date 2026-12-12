@@ -1,25 +1,13 @@
 {
-  /* ================= Saved data (this phone only, for now) ================= */
-  const APP_VERSION = '6';
-  const KEY = 'twonest:v1';
-  const fresh = () => ({ me: null, kids: [], code: null, items: [], log: [], setupDone: false });
-  let S = fresh();
-  try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
-  if (!Array.isArray(S.log)) S.log = [];
-  const save = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); }
-    catch (e) { toast("Couldn't save on this phone"); }
-  };
+  const APP_VERSION = '7';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(36).padStart(2, '0')).join('');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-
-  // Short tap buzz on Android. iPhones ignore this; Safari has no vibration for web apps.
   const buzz = () => { try { navigator.vibrate && navigator.vibrate(10); } catch (e) {} };
 
   let toastTimer = 0;
@@ -28,16 +16,13 @@
     t.textContent = msg;
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
   }
-
-  // "2026-12-20" -> "Sat, Dec 20", read as a local date (not UTC).
   const niceDate = (s) => {
     if (!s) return '';
     const [y, m, d] = s.split('-').map(Number);
     return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   };
-  // Time since an event: "Just now", "5m", "3h", "Yesterday", "Dec 4".
   const ago = (t) => {
     const mins = Math.floor((Date.now() - t) / 60000);
     if (mins < 1) return 'Just now';
@@ -50,36 +35,94 @@
     return then.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   };
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const errText = (e) => (e instanceof TN.TNError ? e.message : 'Something went wrong. Check your connection and try again.');
 
-  // Invite code: 6 characters, no look-alikes (no 0/O, 1/I/L).
-  const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const makeCode = () => {
-    const a = new Uint8Array(6);
-    crypto.getRandomValues(a);
-    return Array.from(a, (n) => ALPHA[n % ALPHA.length]).join('');
+  /* ================= Family data (encrypted and synced by sync.js) ================= */
+  // S is rebuilt from the decrypted records whenever anything changes, on either phone.
+  let S = { me: null, members: [], kids: [], items: [], log: [] };
+  const me = () => TN.userId();
+  function derive() {
+    const all = TN.list();
+    const members = all.filter((r) => r.kind === 'member');
+    const kids = all.filter((r) => r.kind === 'kid').sort((a, b) => (a.created || 0) - (b.created || 0));
+    const items = all.filter((r) => r.kind === 'item').map((it) => ({
+      ...it,
+      status: it.boughtAt ? 'bought' : it.claimedBy === me() ? 'mine' : it.claimedBy ? 'theirs' : 'open'
+    }));
+    const log = all.filter((r) => r.kind === 'event').sort((a, b) => b.at - a.at);
+    S = { me: members.find((m) => m.id === me()) || null, members, kids, items, log };
+  }
+  const labelOf = (userId) => {
+    if (userId === me()) return 'You';
+    const m = S.members.find((x) => x.id === userId);
+    return m ? m.label : 'Your co-parent';
   };
-  const showCode = (c) => c.slice(0, 3) + '-' + c.slice(3);
 
-  /* ================= Activity ("Lately") ================= */
-  function logEvent(kind, text) {
-    S.log.unshift({ kind, text, at: Date.now() });
-    S.log = S.log.slice(0, 30);
+  // The old version kept everything on the phone. It's moved into the family once sharing is on.
+  const LEGACY_KEY = 'twonest:v1';
+  let legacy = null;
+  try { legacy = JSON.parse(localStorage.getItem(LEGACY_KEY)); } catch (e) {}
+  if (legacy && !legacy.setupDone) legacy = null;
+
+  // Setup answers wait here until the fingerprint step creates the family.
+  const draft = { me: legacy ? legacy.me : null, kids: legacy ? legacy.kids || [] : [] };
+
+  async function saveMe(name, label) {
+    await TN.put({ id: me(), kind: 'member', name, label });
+  }
+  async function saveKids(list) {
+    const keep = new Set(list.map((k) => k.id));
+    for (const k of list) await TN.put({ id: k.id, kind: 'kid', name: k.name, clothes: k.clothes, shoes: k.shoes, created: k.created || Date.now() });
+    for (const k of S.kids) if (!keep.has(k.id)) {
+      await TN.remove(k.id);
+      for (const it of S.items) if (it.kidId === k.id) await TN.put({ ...strip(it), kidId: null });
+    }
+  }
+  const strip = (it) => { const o = { ...it }; delete o.status; delete o._at; return o; };
+  async function logEvent(verb, title, kidId) {
+    await TN.put({ id: 'ev' + uid(), kind: 'event', verb, title, kidId: kidId || null, actor: me(), at: Date.now() });
+    const extra = S.log.slice(29);
+    for (const ev of extra) await TN.remove(ev.id);
+  }
+  // Moves the old phone-only data into the new family.
+  async function moveLegacy() {
+    if (!legacy) return;
+    for (const it of legacy.items || []) {
+      await TN.put({
+        id: 'it' + uid(), kind: 'item', title: it.title, kidId: it.kidId || null, note: it.note || '', by: it.by || '',
+        created: it.created || Date.now(), addedBy: me(),
+        claimedBy: it.status === 'mine' || it.status === 'bought' ? me() : null,
+        boughtAt: it.status === 'bought' ? (it.boughtAt || Date.now()) : null,
+        boughtBy: it.status === 'bought' ? me() : null
+      });
+    }
+    try { localStorage.removeItem(LEGACY_KEY); } catch (e) {}
+    legacy = null;
   }
 
   /* ================= Screens, tabs and the back button ================= */
-  // Setup screens (About you, Children, Invite, Join) slide in and each adds a
-  // history step, so the back arrow and Android's back gesture go back one screen.
-  // Tabs switch instantly. From any tab, back returns to Home; from Home it leaves the app.
   const TABS = ['home', 'list', 'kidstab', 'settings'];
   const isTab = (v) => TABS.includes(v);
   let current = null;
-  let stepDepth = 0;      // setup screens pushed on top of a tab or the welcome screen
-  let finishing = false;  // unwinding setup screens after Done
+  let stepDepth = 0;
+  let finishing = false;
   let sheetOpen = false;
   let afterClose = null;
   let lastFocus = null;
 
-  const startView = () => (S.setupDone ? 'home' : 'welcome');
+  // Opened from an invite link? Read it, then wipe it from the address bar and history.
+  let pendingInvite = TN.parseInvite(location.hash);
+  if (pendingInvite) history.replaceState(null, '', location.pathname);
+
+  let secureMode = 'new';   // 'new' | 'join' | 'recover'
+  let pendingRecovery = null;
+
+  const startView = () => {
+    if (TN.isSetUp()) return 'unlock';
+    if (pendingInvite) { secureMode = 'join'; return 'secure'; }
+    if (legacy) { secureMode = 'new'; return 'secure'; }
+    return 'welcome';
+  };
 
   function render(v, dir) {
     const next = $('#v-' + v);
@@ -100,21 +143,24 @@
   }
   function selectTab(t) {
     if (t === current) { const sc = $('#v-' + t + ' .scroller'); if (sc) sc.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    if (t === 'home') { history.back(); return; }            // tabs sit one step above Home
+    if (t === 'home') { history.back(); return; }
     if (current === 'home') history.pushState({ v: t }, '');
     else history.replaceState({ v: t }, '');
     render(t, null);
   }
   function finishSetup() {
-    S.setupDone = true;
-    save();
     if (stepDepth > 0) { finishing = true; history.go(-stepDepth); }
     else { history.replaceState({ v: 'home' }, ''); render('home', 'fwd'); }
+  }
+  function goHomeFresh() {
+    stepDepth = 0;
+    history.replaceState({ v: 'home' }, '');
+    render('home', 'fwd');
   }
 
   addEventListener('popstate', (e) => {
     if (sheetOpen) { hideSheet(); return; }
-    const v = (e.state && e.state.v) || startView();
+    let v = (e.state && e.state.v) || startView();
     if (finishing) {
       finishing = false;
       stepDepth = 0;
@@ -123,6 +169,9 @@
       render('home', 'fwd');
       return;
     }
+    // Never step back into setup or the lock screen once you're in.
+    if (TN.isUnlocked() && ['welcome', 'unlock', 'secure', 'join'].includes(v)) v = 'home';
+    if (!TN.isUnlocked() && TN.isSetUp() && v !== 'unlock') v = 'unlock';
     if (!isTab(current)) stepDepth = Math.max(0, stepDepth - 1);
     render(v, isTab(v) && isTab(current) ? null : 'back');
   });
@@ -144,7 +193,6 @@
     const first = panel.querySelector('input:not([type=radio]), button');
     if (first && name !== 'add') first.focus({ preventScroll: true });
   }
-  // Closing goes through history so the back gesture and the buttons behave the same.
   function closeSheet(then) {
     afterClose = then || null;
     if (sheetOpen) history.back();
@@ -162,14 +210,7 @@
   $('#sheet').addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeSheet(); });
   $('#sheet').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
-  function info(title, text) {
-    $('#info-title').textContent = title;
-    $('#info-text').textContent = text;
-    openSheet('info');
-  }
-
   /* ================= Welcome ================= */
-  // Replaying = swapping in a fresh copy, which restarts every CSS and SVG animation.
   function replay() {
     const old = $('#stage');
     const copy = old.cloneNode(true);
@@ -179,19 +220,19 @@
     if (reduce.matches && svg && svg.setCurrentTime) { svg.pauseAnimations(); svg.setCurrentTime(4); }
   }
   function bindWelcome() {
-    $('#start').addEventListener('click', () => go('me'));
+    $('#start').addEventListener('click', () => { secureMode = 'new'; go('me'); });
     $('#invite').addEventListener('click', () => go('join'));
   }
   $('#replay').addEventListener('click', replay);
 
-  /* ================= Step 1: About you ================= */
+  /* ================= About you ================= */
   const LABELS = ['Mom', 'Dad', 'Mama', 'Papa'];
   function syncOther() {
     const picked = $('#f-me input[name=label]:checked');
     $('#me-other-wrap').hidden = !(picked && picked.value === 'other');
   }
   $('#f-me').addEventListener('change', syncOther);
-  $('#f-me').addEventListener('submit', (e) => {
+  $('#f-me').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = $('#me-name').value.trim();
     const picked = $('#f-me input[name=label]:checked');
@@ -199,14 +240,16 @@
     if (label === 'other') label = $('#me-other').value.trim();
     if (!name) { toast('Add your first name'); $('#me-name').focus(); return; }
     if (!label) { toast('Pick what your child calls you'); return; }
-    S.me = { name, label };
-    save();
+    if (!TN.isUnlocked()) { draft.me = { name, label }; go('kids'); return; }
+    await saveMe(name, label);
+    if (joiningProfile) { joiningProfile = false; goHomeFresh(); toast("You're in"); return; }
     go('kids');
   });
+  let joiningProfile = false;   // just joined a family: About you is the last step
 
-  /* ================= Step 2: Children ================= */
+  /* ================= Children ================= */
   let kidDraft = [];
-  const blankKid = () => ({ id: uid(), name: '', clothes: '', shoes: '' });
+  const blankKid = () => ({ id: 'kd' + uid(), name: '', clothes: '', shoes: '', created: Date.now() });
   function drawKids() {
     $('#kid-list').innerHTML = kidDraft.map((k, i) => `
       <div class="kid">
@@ -241,55 +284,190 @@
     const inputs = $$('#kid-list input[data-k=name]');
     inputs[inputs.length - 1].focus();
   });
-  $('#f-kids').addEventListener('submit', (e) => {
+  $('#f-kids').addEventListener('submit', async (e) => {
     e.preventDefault();
     const kids = kidDraft
-      .map((k) => ({ ...k, name: k.name.trim(), clothes: k.clothes.trim(), shoes: k.shoes.trim() }))
+      .map((k) => ({ ...k, name: k.name.trim(), clothes: (k.clothes || '').trim(), shoes: (k.shoes || '').trim() }))
       .filter((k) => k.name);
     if (!kids.length) { toast("Add at least one child's name"); return; }
-    S.kids = kids;
-    // Items for a child who was removed move to "Everyone".
-    S.items.forEach((it) => { if (it.kidId && !kids.some((k) => k.id === it.kidId)) it.kidId = null; });
-    save();
-    if (S.setupDone) { finishSetup(); toast('Saved'); }   // editing: go back where you came from
-    else go('invite');
+    if (!TN.isUnlocked()) { draft.kids = kids; secureMode = 'new'; go('secure'); return; }
+    await saveKids(kids);
+    finishSetup();
+    toast('Saved');
   });
 
-  /* ================= Step 3: Invite ================= */
-  const inviteText = () =>
-    `Join our family wish list on TwoNest. Invite code: ${showCode(S.code)}\n${location.origin}${location.pathname}`;
-  $('#inv-copy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(showCode(S.code)); toast('Code copied'); }
-    catch (e) { toast("Couldn't copy. Hold your finger on the code to copy it."); }
-  });
-  $('#inv-share').addEventListener('click', async () => {
-    if (navigator.share) {
-      try { await navigator.share({ title: 'TwoNest invite', text: inviteText() }); } catch (e) {}
+  /* ================= Lock it with your fingerprint ================= */
+  let secStage = 'idle';    // idle | preparing | ready | touch | busy | done
+  const SEC_COPY = {
+    new: ['Lock it with your fingerprint', "No email, no password. Only your fingerprint opens TwoNest, and your family's list is scrambled on this phone before it's ever uploaded."],
+    upgrade: ['Turn on sharing', "TwoNest can now share your list with your co-parent. First, lock it with your fingerprint. No email, no password, and everything is scrambled on this phone before it's uploaded."],
+    join: ["You're invited", "Your co-parent invited you to your family's list on TwoNest. Lock it with your fingerprint to join. No email, no password."],
+    recover: ['Restore your family', 'Lock TwoNest with your fingerprint on this phone, then your recovery key brings your family\'s list back.']
+  };
+  function secStatus(text, warn) { const n = $('#sec-status'); n.textContent = text; n.classList.toggle('warn', !!warn); }
+  async function secPrepare() {
+    secStage = 'preparing';
+    $('#sec-go').disabled = true;
+    $('#sec-go').textContent = 'Use my fingerprint';
+    secStatus('Getting ready…');
+    try {
+      await TN.prepareNew();
+      secStage = 'ready';
+      $('#sec-go').disabled = false;
+      secStatus('Ready. Tap the button, then touch your fingerprint sensor.');
+    } catch (e) {
+      secStage = 'idle';
+      $('#sec-go').disabled = false;
+      $('#sec-go').textContent = 'Try again';
+      secStatus(errText(e), true);
+    }
+  }
+  async function secFinish() {
+    secStage = 'busy';
+    $('#sec-go').disabled = true;
+    try {
+      if (secureMode === 'join') {
+        secStatus('Joining your family…');
+        await TN.joinFamily(pendingInvite);
+        pendingInvite = null;
+      } else if (secureMode === 'recover') {
+        secStatus('Restoring your family…');
+        await TN.recover(pendingRecovery);
+        pendingRecovery = null;
+      } else {
+        secStatus('Creating your family…');
+        await TN.startFamily();
+        derive();
+        if (draft.me) await saveMe(draft.me.name, draft.me.label);
+        await saveKids(draft.kids || []);
+        await moveLegacy();
+      }
+      secStage = 'done';
+      derive();
+      if (secureMode === 'new') { go('invite'); return; }
+      if (!S.me) { joiningProfile = true; go('me'); return; }
+      goHomeFresh();
+      toast("You're in");
+    } catch (e) {
+      secStage = 'busy-failed';
+      $('#sec-go').disabled = false;
+      $('#sec-go').textContent = 'Try again';
+      secStatus(errText(e), true);
+    }
+  }
+  $('#sec-go').addEventListener('click', async () => {
+    if (secStage === 'idle') { secPrepare(); return; }
+    if (secStage === 'busy-failed') { secFinish(); return; }
+    if (secStage === 'ready') {
+      // Straight from the tap to the fingerprint prompt (iPhones require this).
+      secStage = 'busy';
+      $('#sec-go').disabled = true;
+      try {
+        const needTouch = await TN.registerPasskey();
+        if (needTouch) {
+          secStage = 'touch';
+          $('#sec-go').disabled = false;
+          $('#sec-go').textContent = 'Touch once more';
+          secStatus('Fingerprint saved. Tap once more and touch the sensor again to lock your family key to it.');
+          return;
+        }
+      } catch (e) {
+        secStage = 'ready';
+        $('#sec-go').disabled = false;
+        secStatus(errText(e), true);
+        return;
+      }
+      secFinish();
       return;
     }
+    if (secStage === 'touch') {
+      secStage = 'busy';
+      $('#sec-go').disabled = true;
+      try { await TN.touchForKey(); } catch (e) { /* phones without the feature still work; Settings explains */ }
+      secFinish();
+    }
+  });
+
+  /* ================= Invite ================= */
+  let invite = null;
+  async function loadInvite() {
+    invite = null;
+    $('#inv-code').textContent = '…';
+    $('#inv-share').disabled = true;
+    $('#inv-copy').disabled = true;
+    try {
+      invite = await TN.makeInvite();
+      $('#inv-code').textContent = invite.code.slice(0, 3) + '-' + invite.code.slice(3);
+      $('#inv-share').disabled = false;
+      $('#inv-copy').disabled = false;
+    } catch (e) {
+      $('#inv-code').textContent = '—';
+      toast(errText(e));
+    }
+  }
+  const inviteText = () => `Join our family list on TwoNest. Open this link on your phone (it works once, for 48 hours):\n${invite.link}`;
+  $('#inv-copy').addEventListener('click', async () => {
+    if (!invite) return;
+    try { await navigator.clipboard.writeText(invite.link); toast('Link copied'); }
+    catch (e) { toast("Couldn't copy. Use Share instead."); }
+  });
+  $('#inv-share').addEventListener('click', async () => {
+    if (!invite) return;
+    if (navigator.share) { try { await navigator.share({ title: 'TwoNest invite', text: inviteText() }); } catch (e) {} return; }
     try { await navigator.clipboard.writeText(inviteText()); toast('Invite message copied'); }
-    catch (e) { toast("Couldn't share. Copy the code instead."); }
+    catch (e) { toast("Couldn't share."); }
   });
   $('#inv-done').addEventListener('click', finishSetup);
 
-  /* ================= Join ================= */
-  $('#join-code').addEventListener('input', (e) => {
-    const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-    e.target.value = raw.length > 3 ? raw.slice(0, 3) + '-' + raw.slice(3) : raw;
-  });
+  /* ================= Join (paste a link or recovery key) ================= */
   $('#f-join').addEventListener('submit', (e) => {
     e.preventDefault();
-    const code = $('#join-code').value.replace(/-/g, '');
-    if (code.length !== 6) { toast('The code has 6 characters'); return; }
-    info('Joining comes next',
-      "Joining your co-parent's list needs shared syncing between phones, which is the next step we build. Until then, you can set up your own list on this phone.");
+    const text = $('#join-code').value.trim();
+    const inv = TN.parseInvite(text);
+    if (inv) { pendingInvite = inv; secureMode = 'join'; go('secure'); return; }
+    const rec = TN.parseRecovery(text);
+    if (rec) { pendingRecovery = rec; secureMode = 'recover'; go('secure'); return; }
+    toast(/^[A-Za-z0-9-]{6,7}$/.test(text) ? 'The code alone isn\'t enough. Paste the whole invite link.' : "That isn't an invite link or recovery key.");
   });
-  $('#join-own').addEventListener('click', () => go('me'));
+  $('#join-own').addEventListener('click', () => { secureMode = 'new'; go('me'); });
+
+  /* ================= Lock screen ================= */
+  $('#unl-go').addEventListener('click', async () => {
+    const b = $('#unl-go');
+    b.disabled = true;
+    $('#unl-status').textContent = 'Touch your fingerprint sensor…';
+    try {
+      const online = await TN.unlock();
+      derive();
+      if (!S.me && online) { joiningProfile = true; stepDepth = 0; history.replaceState({ v: 'home' }, ''); go('me'); }
+      else goHomeFresh();
+      if (!online) toast("Offline: showing what's saved on this phone. Changes sync next time you unlock online.");
+    } catch (e) {
+      $('#unl-status').textContent = errText(e);
+    } finally { b.disabled = false; }
+  });
+
+  // Lock again after 5 minutes in the background.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (TN.isUnlocked() && hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) {
+      TN.lock();
+      if (sheetOpen) { sheetOpen = false; $('#sheet').hidden = true; }
+      stepDepth = 0;
+      history.replaceState({ v: 'unlock' }, '');
+      render('unlock', null);
+    } else if (TN.isUnlocked()) {
+      TN.retry();
+    }
+  });
 
   /* ================= Shared bits for the tabs ================= */
   let filter = 'all';
   const kidName = (id) => { const k = S.kids.find((x) => x.id === id); return k ? k.name : 'Everyone'; };
-  const STATUS = { open: 'Still open', mine: "You're getting this", bought: 'Bought' };
+  const statusText = (it) => ({
+    open: 'Still open', mine: "You're getting this", bought: 'Bought', theirs: `${labelOf(it.claimedBy)}'s getting this`
+  }[it.status]);
   const openFor = (kidId) => S.items.filter((it) => it.status !== 'bought' && (it.kidId === kidId || !it.kidId)).length;
   const byDue = (a, b) => (a.by || '9999').localeCompare(b.by || '9999') || b.created - a.created;
   const itemSub = (it, withKid) => [withKid ? kidName(it.kidId) : '', it.note, it.by ? 'Needed by ' + niceDate(it.by) : '']
@@ -310,7 +488,17 @@
     open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
     removed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
   };
-  // Open the List tab, optionally showing one child.
+  const eventText = (ev) => {
+    const who = labelOf(ev.actor), you = ev.actor === me();
+    const forKid = ev.kidId && S.kids.length > 1 ? ` for ${kidName(ev.kidId)}` : '';
+    return {
+      add: `${who} added ${ev.title}${forKid}`,
+      mine: `${who} ${you ? 'are' : 'is'} getting ${ev.title}`,
+      bought: `${who} bought ${ev.title}`,
+      open: `${ev.title} is open again`,
+      removed: `${who} removed ${ev.title}`
+    }[ev.verb] || ev.title;
+  };
   function showList(kidId) {
     filter = kidId || 'all';
     if (current === 'list') drawList(); else selectTab('list');
@@ -318,13 +506,14 @@
 
   /* ================= Home (dashboard) ================= */
   function drawHome() {
-    const me = S.me || { name: '' };
+    const my = S.me || { name: '' };
     const open = S.items.filter((it) => it.status === 'open').sort(byDue);
     const mine = S.items.filter((it) => it.status === 'mine').length;
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     const boughtMonth = S.items.filter((it) => it.status === 'bought' && (it.boughtAt || 0) >= monthStart).length;
     const many = S.kids.length > 1;
+    const others = S.members.filter((m) => m.id !== me());
 
     let hero;
     if (open.length) {
@@ -348,13 +537,16 @@
         <button type="button" class="hero-btn" data-add style="align-self:flex-start">Add the first item</button>
       </section>`;
     }
+    const sub = !TN.isOnline() ? "Offline · showing what's saved on this phone."
+      : others.length ? `Shared with ${others.map((o) => esc(o.label)).join(', ')}.` : "Here's what's happening in both homes.";
 
     const lately = S.log.slice(0, 3);
     $('#home').innerHTML = `
       <header class="hhead">
-        <div class="ltitle"><h2>Hi, ${esc(me.name)}</h2><p>Here's what's happening in both homes.</p></div>
-        <span class="avatar" aria-hidden="true">${esc(me.name.charAt(0).toUpperCase())}</span>
+        <div class="ltitle"><h2>Hi, ${esc(my.name)}</h2><p>${sub}</p></div>
+        <span class="avatar" aria-hidden="true">${esc(my.name.charAt(0).toUpperCase())}</span>
       </header>
+      ${!others.length && TN.isOnline() ? `<button type="button" class="secondary" data-invite>Invite your co-parent</button>` : ''}
       ${hero}
       <section class="tiles" aria-label="Summary">
         <div class="tile mine"><b>${mine}</b><small>You're getting</small></div>
@@ -368,16 +560,17 @@
       <section class="block">
         <h3>Lately</h3>
         ${lately.length
-          ? lately.map((ev) => `<div class="event">${ICON[ev.kind] || ICON.add}<span>${esc(ev.text)}</span><time>${esc(ago(ev.at))}</time></div>`).join('')
-          : '<p class="quiet">Things you add, claim and buy show up here.</p>'}
+          ? lately.map((ev) => `<div class="event">${ICON[ev.verb] || ICON.add}<span>${esc(eventText(ev))}</span><time>${esc(ago(ev.at))}</time></div>`).join('')
+          : '<p class="quiet">Things either of you add, claim and buy show up here.</p>'}
       </section>`;
   }
-  $('#home').addEventListener('click', (e) => {
+  $('#home').addEventListener('click', async (e) => {
     const t = e.target;
     const claim = t.closest('[data-claim]');
-    if (claim) { changeStatus(claim.dataset.claim, 'mine'); drawHome(); toast("You're getting this"); return; }
+    if (claim) { await changeStatus(claim.dataset.claim, 'mine'); toast("You're getting this"); return; }
     if (t.closest('[data-goto]')) { showList(); return; }
     if (t.closest('[data-add]')) { openAdd(); return; }
+    if (t.closest('[data-invite]')) { go('invite'); return; }
     const kid = t.closest('[data-kid]');
     if (kid) showList(kid.dataset.kid);
   });
@@ -389,18 +582,16 @@
     $('#l-filter').hidden = S.kids.length < 2;
     $('#l-filter').innerHTML = opts.map((o) => `
       <label class="chip"><input type="radio" name="lf" value="${esc(o.id)}" ${o.id === filter ? 'checked' : ''}><span>${esc(o.name)}</span></label>`).join('');
-
     const shown = S.items.filter((it) => filter === 'all' || it.kidId === filter || !it.kidId).sort(byDue);
     const active = shown.filter((it) => it.status !== 'bought');
     const done = shown.filter((it) => it.status === 'bought');
     const card = (it) => {
       const sub = itemSub(it, S.kids.length > 1 || !it.kidId);
-      return `<button type="button" class="item ${it.status}" data-id="${esc(it.id)}">
+      return `<button type="button" class="item ${it.status === 'theirs' ? 'mine' : it.status}" data-id="${esc(it.id)}">
         <span class="txt"><b>${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
-        <span class="pill ${it.status}">${STATUS[it.status]}</span>
+        <span class="pill ${it.status === 'theirs' ? 'mine' : it.status}">${esc(statusText(it))}</span>
       </button>`;
     };
-
     if (!shown.length) {
       $('#l-items').innerHTML = `
         <div class="empty">
@@ -415,10 +606,7 @@
       (done.length ? '<p class="section-label">Bought</p>' + done.map(card).join('') : '');
   }
   $('#l-filter').addEventListener('change', (e) => { filter = e.target.value; drawList(); });
-  $('#l-items').addEventListener('click', (e) => {
-    const b = e.target.closest('.item');
-    if (b) openItem(b.dataset.id);
-  });
+  $('#l-items').addEventListener('click', (e) => { const b = e.target.closest('.item'); if (b) openItem(b.dataset.id); });
 
   /* ================= Kids tab ================= */
   function drawKidsTab() { $('#k-cards').innerHTML = S.kids.map(kidCard).join(''); }
@@ -428,21 +616,37 @@
   /* ================= Settings tab ================= */
   $('#set-edit').addEventListener('click', () => go('me'));
   $('#set-invite').addEventListener('click', () => go('invite'));
+  $('#set-recovery').addEventListener('click', () => {
+    $('#rec-key').hidden = true; $('#rec-copy').hidden = true; $('#rec-make').hidden = false;
+    openSheet('recovery');
+  });
+  let recKey = '';
+  $('#rec-make').addEventListener('click', async () => {
+    try {
+      recKey = await TN.makeRecoveryKey();
+      $('#rec-key').textContent = recKey;
+      $('#rec-key').hidden = false; $('#rec-copy').hidden = false; $('#rec-make').hidden = true;
+    } catch (e) { toast(errText(e)); }
+  });
+  $('#rec-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(recKey); toast('Recovery key copied. Save it somewhere safe.'); }
+    catch (e) { toast('Hold your finger on the key to copy it.'); }
+  });
   $('#set-erase').addEventListener('click', () => openSheet('erase'));
-  $('#erase-yes').addEventListener('click', () => {
-    try { localStorage.removeItem(KEY); } catch (e) {}
-    S = fresh();
+  $('#erase-yes').addEventListener('click', async () => {
+    try { await TN.leaveAndForget(); }
+    catch (e) { toast(errText(e)); return; }
     filter = 'all';
     closeSheet(() => {
       stepDepth = 0;
       history.replaceState({ v: 'welcome' }, '');
       render('welcome', 'fwd');
-      toast('Erased from this phone');
+      toast('TwoNest was removed from this phone');
     });
   });
 
   /* ================= Adding and changing items ================= */
-  const redraw = () => { if (enter[current]) enter[current](); };
+  const redraw = () => { if (enter[current] && isTab(current)) enter[current](); };
 
   function openAdd() {
     $('#f-add').reset();
@@ -455,7 +659,7 @@
     openSheet('add');
     setTimeout(() => $('#add-title-in').focus(), 320);
   }
-  $('#f-add').addEventListener('submit', (e) => {
+  $('#f-add').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = $('#add-title-in').value.trim();
     if (!title) { toast('Say what it is'); $('#add-title-in').focus(); return; }
@@ -465,28 +669,24 @@
       if (!picked) { toast('Pick who it is for'); return; }
       kidId = picked.value || null;
     }
-    S.items.push({
-      id: uid(), title, kidId,
-      note: $('#add-note').value.trim(),
-      by: $('#add-date').value || '',
-      status: 'open', created: Date.now()
+    await TN.put({
+      id: 'it' + uid(), kind: 'item', title, kidId,
+      note: $('#add-note').value.trim(), by: $('#add-date').value || '',
+      created: Date.now(), addedBy: me(), claimedBy: null, boughtAt: null, boughtBy: null
     });
-    logEvent('add', `You added ${title}` + (S.kids.length > 1 ? ` for ${kidName(kidId)}` : ''));
-    save();
-    closeSheet(() => { redraw(); toast('Added'); });
+    await logEvent('add', title, kidId);
+    closeSheet(() => toast('Added'));
   });
 
-  function changeStatus(id, status) {
+  async function changeStatus(id, to) {
     const it = S.items.find((x) => x.id === id);
     if (!it) return;
-    it.status = status;
-    if (status === 'bought') it.boughtAt = Date.now();
-    logEvent(status, {
-      mine: `You're getting ${it.title}`,
-      bought: `You bought ${it.title}`,
-      open: `${it.title} is open again`
-    }[status]);
-    save();
+    const next = strip(it);
+    if (to === 'mine') { next.claimedBy = me(); next.boughtAt = null; next.boughtBy = null; }
+    if (to === 'bought') { next.claimedBy = next.claimedBy || me(); next.boughtAt = Date.now(); next.boughtBy = me(); }
+    if (to === 'open') { next.claimedBy = null; next.boughtAt = null; next.boughtBy = null; }
+    await TN.put(next);
+    await logEvent(to, it.title, it.kidId);
   }
 
   let itemId = null;
@@ -495,75 +695,97 @@
     if (!it) return;
     itemId = id;
     $('#item-title').textContent = it.title;
-    $('#item-sub').textContent = [itemSub(it, true), STATUS[it.status]].filter(Boolean).join(' · ');
+    const added = it.addedBy ? `Added by ${labelOf(it.addedBy) === 'You' ? 'you' : labelOf(it.addedBy)}` : '';
+    $('#item-sub').textContent = [itemSub(it, true), statusText(it), added].filter(Boolean).join(' · ');
     const acts = {
       open: [['primary', "I'll get this", 'mine', "You're getting this"]],
       mine: [['primary', 'Mark as bought', 'bought', 'Marked as bought'], ['secondary', 'Not getting it after all', 'open', 'Back to open']],
+      theirs: [['primary', 'Mark as bought', 'bought', 'Marked as bought']],
       bought: [['secondary', 'Move back to the list', 'open', 'Back on the list']]
     }[it.status];
     $('#item-actions').innerHTML = acts.map(([cls, label, to, msg]) =>
       `<button type="button" class="${cls}" data-to="${to}" data-msg="${esc(msg)}">${esc(label)}</button>`).join('');
     openSheet('item');
   }
-  $('#item-actions').addEventListener('click', (e) => {
+  $('#item-actions').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-to]');
     if (!b) return;
-    changeStatus(itemId, b.dataset.to);
     const msg = b.dataset.msg;
-    closeSheet(() => { redraw(); toast(msg); });
+    await changeStatus(itemId, b.dataset.to);
+    closeSheet(() => toast(msg));
   });
-  $('#item-remove').addEventListener('click', () => {
+  $('#item-remove').addEventListener('click', async () => {
     const it = S.items.find((x) => x.id === itemId);
-    S.items = S.items.filter((x) => x.id !== itemId);
-    if (it) logEvent('removed', `You removed ${it.title}`);
-    save();
-    closeSheet(() => { redraw(); toast('Removed'); });
+    await TN.remove(itemId);
+    if (it) await logEvent('removed', it.title, it.kidId);
+    closeSheet(() => toast('Removed'));
   });
 
   /* ================= What each screen does when it opens ================= */
   const enter = {
     welcome() { replay(); },
     me() {
-      $('#me-name').value = S.me ? S.me.name : '';
-      const lab = S.me ? S.me.label : '';
+      const m = TN.isUnlocked() ? S.me : draft.me;
+      $('#me-name').value = m ? m.name : '';
+      const lab = m ? m.label : '';
       const val = !lab ? '' : (LABELS.includes(lab) ? lab : 'other');
       $$('#f-me input[name=label]').forEach((r) => { r.checked = r.value === val; });
       $('#me-other').value = val === 'other' ? lab : '';
       syncOther();
-      $('#v-me .steps').hidden = S.setupDone;
+      $('#v-me .steps').hidden = TN.isUnlocked();
+      $('#v-me .foot .primary').textContent = joiningProfile ? 'Done' : 'Continue';
     },
     kids() {
-      kidDraft = S.kids.length ? S.kids.map((k) => ({ ...k })) : [blankKid()];
+      const src = TN.isUnlocked() ? S.kids : draft.kids;
+      kidDraft = src && src.length ? src.map((k) => ({ ...k })) : [blankKid()];
       drawKids();
-      $('#v-kids .steps').hidden = S.setupDone;
-      $('#v-kids .foot .primary').textContent = S.setupDone ? 'Save' : 'Continue';
+      $('#v-kids .steps').hidden = TN.isUnlocked();
+      $('#v-kids .foot .primary').textContent = TN.isUnlocked() ? 'Save' : 'Continue';
+    },
+    secure() {
+      const copy = SEC_COPY[secureMode === 'new' && legacy && stepDepth === 0 ? 'upgrade' : secureMode];
+      $('#sec-title').textContent = copy[0];
+      $('#sec-lead').textContent = copy[1];
+      $('#v-secure .steps').hidden = secureMode !== 'new' || stepDepth === 0;
+      $('#v-secure .back').hidden = stepDepth === 0;
+      if (secStage !== 'busy' && secStage !== 'touch') secPrepare();
     },
     invite() {
-      if (!S.code) { S.code = makeCode(); save(); }
-      $('#inv-code').textContent = showCode(S.code);
-      $('#v-invite .steps').hidden = S.setupDone;
-      $('#inv-done').textContent = S.setupDone ? 'Done' : 'Go to Home';
+      $('#v-invite .steps').hidden = stepDepth < 3 || secStage !== 'done';
+      $('#inv-done').textContent = TN.isUnlocked() && stepDepth <= 1 ? 'Done' : 'Go to Home';
+      loadInvite();
     },
     join() { $('#join-code').value = ''; },
+    unlock() {
+      $('#unl-status').textContent = 'Touch Unlock, then your fingerprint.';
+      TN.prepareUnlock();
+    },
     home() { drawHome(); },
     list() { drawList(); },
     kidstab() { drawKidsTab(); },
     settings() {
-      const me = S.me || { name: '', label: '' };
-      $('#s-avatar').textContent = me.name.charAt(0).toUpperCase();
-      $('#s-name').textContent = me.name;
-      $('#s-label').textContent = me.label ? `Your child calls you ${me.label}` : '';
+      const my = S.me || { name: '', label: '' };
+      $('#s-avatar').textContent = my.name.charAt(0).toUpperCase();
+      $('#s-name').textContent = my.name;
+      $('#s-label').textContent = my.label ? `Your child calls you ${my.label}` : '';
+      const others = S.members.filter((m) => m.id !== me());
+      $('#s-status').textContent = [
+        others.length ? `Shared with ${others.map((o) => o.label).join(', ')}.` : 'Not shared yet. Invite your co-parent to share this list.',
+        TN.isOnline() ? 'Synced.' : "Offline: changes are saved on this phone and sync next time you unlock online.",
+        TN.hasPrf() ? "Your family's key is locked to your fingerprint on this phone."
+          : "This phone can't lock the family key to your fingerprint, so it's kept in TwoNest's storage on this phone. Your fingerprint is still needed to sync."
+      ].join(' ');
       $('#s-version').textContent = 'TwoNest version ' + APP_VERSION;
     }
   };
 
+  // Either phone changed something: rebuild and redraw.
+  TN.onChange(() => { derive(); redraw(); });
+
   /* ================= Whole-app behaviour ================= */
-  // Only the form and list areas may scroll (and only when they overflow).
-  // Everywhere else one-finger dragging is blocked, so the page never moves.
   document.addEventListener('touchmove', (e) => {
     if (e.touches.length === 1 && !e.target.closest('.scroller')) e.preventDefault();
   }, { passive: false });
-
   document.addEventListener('click', (e) => { if (e.target.closest('button, .chip')) buzz(); });
 
   const first = startView();
@@ -571,19 +793,18 @@
   bindWelcome();
   render(first, null);
 
-  // Offline support. Service workers only run on https:// or on localhost.
   // When a new version arrives, reload once so it shows right away.
   if ('serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloaded) return;
+      if (TN.isUnlocked() && current !== 'unlock') return;   // don't interrupt someone mid-use
       reloaded = true;
       location.reload();
     });
     addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
-        // Also check for an update whenever the app comes back to the front.
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') reg.update().catch(() => {});
         });

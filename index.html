@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <div id="app">
@@ -104,7 +104,7 @@
 <section id="v-me" class="view" hidden>
   <header class="bar">
     <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="steps" aria-label="Step 1 of 3"><i class="on"></i><i></i><i></i></div>
+    <div class="steps" aria-label="Step 1 of 4"><i class="on"></i><i></i><i></i><i></i></div>
     <span class="icon" aria-hidden="true"></span>
   </header>
   <div class="scroller">
@@ -136,7 +136,7 @@
 <section id="v-kids" class="view" hidden>
   <header class="bar">
     <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="steps" aria-label="Step 2 of 3"><i class="done"></i><i class="on"></i><i></i></div>
+    <div class="steps" aria-label="Step 2 of 4"><i class="done"></i><i class="on"></i><i></i><i></i></div>
     <span class="icon" aria-hidden="true"></span>
   </header>
   <div class="scroller">
@@ -154,19 +154,19 @@
 <section id="v-invite" class="view" hidden>
   <header class="bar">
     <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="steps" aria-label="Step 3 of 3"><i class="done"></i><i class="done"></i><i class="on"></i></div>
+    <div class="steps" aria-label="Step 4 of 4"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i></div>
     <span class="icon" aria-hidden="true"></span>
   </header>
   <div class="scroller">
     <div class="form">
       <h2>Invite your co-parent</h2>
-      <p class="lead">Send them this code. They open TwoNest, tap "I have an invite," and type it in.</p>
-      <p class="code" id="inv-code" aria-label="Invite code"></p>
+      <p class="lead">Send them this link. They open it on their phone and touch their fingerprint. It works once, for 48 hours.</p>
+      <p class="code" id="inv-code" aria-label="Invite code">…</p>
       <div class="pair">
-        <button id="inv-share" class="secondary" type="button">Share invite</button>
-        <button id="inv-copy" class="secondary" type="button">Copy code</button>
+        <button id="inv-share" class="secondary" type="button" disabled>Share invite</button>
+        <button id="inv-copy" class="secondary" type="button" disabled>Copy link</button>
       </div>
-      <p class="note">Heads up: your co-parent can't join yet. Shared syncing between phones is the next step we build. Until then, your list stays on this phone.</p>
+      <p class="note" id="inv-note">The link carries your family's unscrambling key, so send it only to your co-parent. The code alone isn't enough to join.</p>
     </div>
   </div>
   <footer class="foot"><button id="inv-done" class="primary" type="button">Go to our list</button></footer>
@@ -182,14 +182,42 @@
   <div class="scroller">
     <form id="f-join" class="form" novalidate>
       <h2>Join your co-parent</h2>
-      <p class="lead">Type the 6-character code your co-parent sent you.</p>
-      <label class="field">Invite code
-        <input id="join-code" class="codein" maxlength="7" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABC-123" enterkeyhint="go">
+      <p class="lead">The easiest way: open the invite link your co-parent sent you. Or paste it here.</p>
+      <label class="field">Invite link or recovery key
+        <input id="join-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here" enterkeyhint="go">
       </label>
       <button id="join-own" class="link left" type="button">Set up my own list instead</button>
     </form>
   </div>
-  <footer class="foot"><button class="primary" type="submit" form="f-join">Join</button></footer>
+  <footer class="foot"><button class="primary" type="submit" form="f-join">Continue</button></footer>
+</section>
+
+<!-- ============ Lock it with your fingerprint (setup, join, recover) ============ -->
+<section id="v-secure" class="view" hidden>
+  <header class="bar">
+    <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="steps" aria-label="Step 3 of 4"><i class="done"></i><i class="done"></i><i class="on"></i><i></i></div>
+    <span class="icon" aria-hidden="true"></span>
+  </header>
+  <div class="scroller">
+    <div class="form center">
+      <span class="bigicon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 20a10 10 0 0 1 20 0v4"/><path d="M19 20a5 5 0 0 1 10 0v6c0 4-1 8-3 11"/><path d="M24 20v7c0 4-1.5 8-4 11"/><path d="M14 26c0 4-.5 7-2 10"/><path d="M34 28c0 4-.7 7.5-2 10.5"/><path d="M9 18a15 15 0 0 1 30 0"/></svg></span>
+      <h2 id="sec-title">Lock it with your fingerprint</h2>
+      <p class="lead" id="sec-lead">No email, no password. Only your fingerprint opens TwoNest, and your family's list is scrambled on this phone before it's ever uploaded.</p>
+      <p class="note" id="sec-status" role="status">Getting ready…</p>
+    </div>
+  </div>
+  <footer class="foot"><button id="sec-go" class="primary" type="button" disabled>Use my fingerprint</button></footer>
+</section>
+
+<!-- ============ Locked (every time the app opens) ============ -->
+<section id="v-unlock" class="view" hidden>
+  <div class="lockwrap">
+    <span class="bigicon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 20a10 10 0 0 1 20 0v4"/><path d="M19 20a5 5 0 0 1 10 0v6c0 4-1 8-3 11"/><path d="M24 20v7c0 4-1.5 8-4 11"/><path d="M14 26c0 4-.5 7-2 10"/><path d="M34 28c0 4-.7 7.5-2 10.5"/><path d="M9 18a15 15 0 0 1 30 0"/></svg></span>
+    <h2>TwoNest is locked</h2>
+    <p class="lead" id="unl-status" role="status">Touch Unlock, then your fingerprint.</p>
+    <button id="unl-go" class="primary" type="button">Unlock</button>
+  </div>
 </section>
 
 <!-- ============ Home (dashboard) ============ -->
@@ -222,9 +250,10 @@
     <div class="pad">
       <div class="mecard"><span id="s-avatar" class="avatar" aria-hidden="true"></span><span class="txt"><b id="s-name"></b><small id="s-label"></small></span></div>
       <button id="set-edit" class="secondary" type="button">Edit family setup</button>
-      <button id="set-invite" class="secondary" type="button">See invite code</button>
-      <p class="note">For now your list is saved on this phone only. Sharing it with your co-parent comes with syncing, the next big step.</p>
-      <button id="set-erase" class="link danger" type="button">Erase everything on this phone</button>
+      <button id="set-invite" class="secondary" type="button">Invite your co-parent</button>
+      <button id="set-recovery" class="secondary" type="button">Recovery key</button>
+      <p class="note" id="s-status"></p>
+      <button id="set-erase" class="link danger" type="button">Remove TwoNest from this phone</button>
       <p id="s-version" class="quiet ver"></p>
     </div>
   </div>
@@ -281,12 +310,24 @@
     <button id="item-remove" class="link danger" type="button">Remove from list</button>
   </section>
 
+  <section class="panel scroller" data-sheet="recovery" role="dialog" aria-modal="true" aria-labelledby="rec-title" hidden>
+    <span class="grabber" aria-hidden="true"></span>
+    <h2 id="rec-title">Recovery key</h2>
+    <p>If both phones are ever lost, this key gets your family's list back on a new phone. Anyone who has it can open the list, so keep it somewhere safe, like a password manager. Making a new key cancels the old one.</p>
+    <p class="code small" id="rec-key" hidden></p>
+    <div class="stack">
+      <button id="rec-make" class="primary" type="button">Make my recovery key</button>
+      <button id="rec-copy" class="secondary" type="button" hidden>Copy key</button>
+      <button class="link" type="button" data-close>Close</button>
+    </div>
+  </section>
+
   <section class="panel" data-sheet="erase" role="dialog" aria-modal="true" aria-labelledby="erase-title" hidden>
     <span class="grabber" aria-hidden="true"></span>
-    <h2 id="erase-title">Erase everything?</h2>
-    <p>This deletes your setup and the whole list from this phone. It can't be undone.</p>
+    <h2 id="erase-title">Remove TwoNest from this phone?</h2>
+    <p>This phone leaves your family and forgets everything. Your co-parent keeps the list and can invite you again. If you're the only one in the family, the list is deleted for good.</p>
     <div class="stack">
-      <button id="erase-yes" class="primary danger-bg" type="button">Erase</button>
+      <button id="erase-yes" class="primary danger-bg" type="button">Remove</button>
       <button class="secondary" type="button" data-close>Cancel</button>
     </div>
   </section>
@@ -294,6 +335,8 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=6"></script>
+<script src="vendor/supabase-2.120.0.js"></script>
+<script src="sync.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
