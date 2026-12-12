@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '7';
+  const APP_VERSION = '8';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -383,7 +383,8 @@
     if (secStage === 'touch') {
       secStage = 'busy';
       $('#sec-go').disabled = true;
-      try { await TN.touchForKey(); } catch (e) { /* phones without the feature still work; Settings explains */ }
+      // Phones that refuse this still work: the family key is kept in app storage (Settings says so).
+      try { await TN.touchForKey(); } catch (e) {}
       secFinish();
     }
   });

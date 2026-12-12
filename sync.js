@@ -28,6 +28,7 @@ window.TN = (() => {
   const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   class TNError extends Error {}
+  const why = (e) => (e && e.name && e.name !== 'Error' ? ` (${e.name})` : '');
 
   /* ---------- state ---------- */
   let device = load(DEVICE);          // { userId, credId, familyId, prf, wrapped:{iv,data} | rawKey }
@@ -51,15 +52,19 @@ window.TN = (() => {
   function creationOptions(json) {
     const o = { ...json, challenge: unb64u(json.challenge), user: { ...json.user, id: unb64u(json.user.id) } };
     o.excludeCredentials = (json.excludeCredentials || []).map((c) => ({ ...c, id: unb64u(c.id) }));
+    o.user.name = 'TwoNest';                 // how the passkey is labelled in the phone's password list
+    o.user.displayName = 'TwoNest family list';
     o.authenticatorSelection = { ...(json.authenticatorSelection || {}), residentKey: 'required', requireResidentKey: true, userVerification: 'required' };
-    o.extensions = { ...(json.extensions || {}), prf: { eval: { first: PRF_SALT } } };
+    // The fingerprint-key (PRF) request is left out here on purpose: some iPhone setups refuse
+    // a new passkey when it is included. It is asked for on the next touch instead.
+    delete o.extensions;
     return o;
   }
   function requestOptions(json) {
     const o = json ? { ...json, challenge: unb64u(json.challenge) } : { challenge: rand(32), rpId: location.hostname, timeout: 60000 };
     o.userVerification = 'required';
     o.allowCredentials = device && device.credId ? [{ type: 'public-key', id: unb64u(device.credId) }] : [];
-    o.extensions = { prf: { eval: { first: PRF_SALT } } };
+    if (!(device && device.prf === false)) o.extensions = { prf: { eval: { first: PRF_SALT } } };
     return o;
   }
   // The PRF secret must never leave the phone, so extension results are NOT sent to the server.
@@ -207,7 +212,7 @@ window.TN = (() => {
     if (!pending) throw new TNError('Not ready yet.');
     let cred;
     try { cred = await navigator.credentials.create({ publicKey: creationOptions(pending.reg.options) }); }
-    catch (e) { throw new TNError('Fingerprint setup was cancelled. Tap to try again.'); }
+    catch (e) { throw new TNError("Fingerprint setup didn't finish" + why(e) + '. Tap to try again.'); }
     const { error: ve } = await sb.auth.passkey.verifyRegistration({ challengeId: pending.reg.challenge_id, credential: sendCreate(cred) });
     if (ve) throw new TNError('The fingerprint lock could not be saved.');
     device = { userId: pending.user.id, credId: cred.id, familyId: null };
@@ -221,7 +226,7 @@ window.TN = (() => {
   async function touchForKey() {
     prfTried = true;
     try { const again = await navigator.credentials.get({ publicKey: requestOptions(null) }); pendingPrf = prfOf(again); }
-    catch (e) { throw new TNError('Touch the sensor to finish. Tap to try again.'); }
+    catch (e) { throw new TNError("That touch didn't finish" + why(e) + '.'); }
     return !!pendingPrf;
   }
 
@@ -298,7 +303,7 @@ window.TN = (() => {
     unlockOpt = null;
     let cred;
     try { cred = await navigator.credentials.get({ publicKey: requestOptions(opt && opt.options) }); }
-    catch (e) { prepareUnlock(); throw new TNError('Unlock was cancelled. Tap to try again.'); }
+    catch (e) { prepareUnlock(); throw new TNError("Unlock didn't finish" + why(e) + '. Tap to try again.'); }
     await openFamilyKey(prfOf(cred));
     await loadCache();
     online = false;
