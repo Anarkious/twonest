@@ -522,3 +522,15 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .trow em{flex:none;font-style:normal;font-weight:800}
 .trow em.flag{color:var(--lav-deep)}
 .tempty,.tmore{font-size:13px;line-height:1.35;color:var(--muted)}
+
+/* Edit family tree: the same chart, full screen */
+.bartitle{flex:1;margin:0;text-align:center;font-size:20px}
+.treehint{flex:none;margin:0 20px 10px;text-align:center;font-size:14px;color:var(--muted)}
+.treeedit{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:0 14px calc(18px + env(safe-area-inset-bottom))}
+.treeedit .tree{flex:1 1 auto;min-height:0;max-height:560px}
+.tree.editing .pnode.tap .pav,.tree.editing .kav{outline:3px dashed transparent;outline-offset:3px}
+.tree.editing .pnode.tap:active .pav,.tree.editing .knode:active .kav{outline-color:var(--brand)}
+.tree.editing .knode small{color:var(--brand);font-weight:800}
+.treeadd{flex:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.addbud{min-height:52px;border:2px dashed var(--path);border-radius:18px;background:var(--card);color:var(--brand);font-size:15px;font-weight:800;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.addbud:active{transform:scale(.97)}

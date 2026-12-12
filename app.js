@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '17';
+  const APP_VERSION = '18';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -809,31 +809,50 @@
     const members = [S.me, ...others].filter(Boolean);
     const pill = !TN.isOnline() ? '<span class="syncpill off">Offline</span>'
       : others.length ? '<span class="syncpill">Both homes in sync</span>' : '<span class="syncpill solo">Just you so far</span>';
+    const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    $('#home').innerHTML = `
+      <header class="fhead"><div><span class="fdate">${esc(date)}</span><h1>Our family</h1></div>${pill}</header>
+      ${treeHtml(false)}
+      <section class="ktiles" aria-label="About the kids">${kidTiles()}</section>`;
+    requestAnimationFrame(() => { fitHome(); drawTreeLines('#home'); checkHearts(); });
+  }
+  // The family chart. edit=true is the Edit family tree screen: everyone is tappable to edit.
+  function treeHtml(edit) {
+    const others = S.members.filter((m) => m.id !== me());
+    const members = [S.me, ...others].filter(Boolean);
     const node = (m) => {
       const mine = m.id === me();
-      const tag = mine ? 'div' : 'button';
-      const attrs = mine ? '' : ` type="button" data-heart="${esc(m.id)}" aria-label="Send ${esc(m.name)} a heart"`;
-      return `<${tag} class="pnode${mine ? '' : ' tap'}" data-member="${esc(m.id)}"${attrs}><span class="pavwrap"><span class="pav" style="background:${memberColor(m)}">${esc((m.name || '?').charAt(0).toUpperCase())}</span>${mine ? heartBadgeFor() : ''}</span>
+      const tag = mine && !edit ? 'div' : 'button';
+      const attrs = edit ? ` type="button" data-edit-member="${esc(m.id)}" aria-label="${mine ? 'Edit your details' : esc(m.name)}"`
+        : mine ? '' : ` type="button" data-heart="${esc(m.id)}" aria-label="Send ${esc(m.name)} a heart"`;
+      return `<${tag} class="pnode${mine && !edit ? '' : ' tap'}" data-member="${esc(m.id)}"${attrs}><span class="pavwrap"><span class="pav" style="background:${memberColor(m)}">${esc((m.name || '?').charAt(0).toUpperCase())}</span>${mine && !edit ? heartBadgeFor() : ''}</span>
       <b>${esc(m.label)}'s home</b><small>${esc(m.name)}${mine ? ' · you' : ''}</small></${tag}>`;
     };
     const kidNode = (k) => {
       const a = ageOf(k), love = k.loves[0];
       const solo = k.parent !== 'both' && members.some((m) => m.id === k.parent);
-      return `<button type="button" class="knode" data-kid="${esc(k.id)}" data-parent="${esc(solo ? k.parent : 'both')}">${kidAvatar(k, 'kav')}
-        <b>${esc(k.name)}${a != null ? ', ' + a : ''}</b><small>${love ? 'into ' + esc(love) : 'tap to fill in'}</small></button>`;
+      return `<button type="button" class="knode" ${edit ? 'data-edit-kid' : 'data-kid'}="${esc(k.id)}" data-parent="${esc(solo ? k.parent : 'both')}">${kidAvatar(k, 'kav')}
+        <b>${esc(k.name)}${a != null ? ', ' + a : ''}</b><small>${edit ? esc(whoseText(k)) : love ? 'into ' + esc(love) : 'tap to fill in'}</small></button>`;
     };
-    const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-    $('#home').innerHTML = `
-      <header class="fhead"><div><span class="fdate">${esc(date)}</span><h1>Our family</h1></div>${pill}</header>
-      <section class="tree" aria-label="Family">
+    const other = others[0];
+    const adds = edit ? `<div class="treeadd">
+        <button type="button" class="addbud" data-add-kid="${esc(me())}">+ Yours</button>
+        <button type="button" class="addbud" data-add-kid="both">+ Together</button>
+        ${other ? `<button type="button" class="addbud" data-add-kid="${esc(other.id)}">+ ${esc(other.name)}'s</button>` : ''}
+      </div>` : '';
+    return `<section class="tree${edit ? ' editing' : ''}" aria-label="Family">
         <svg class="tree-lines" aria-hidden="true"></svg>
         <div class="gen parents">${members.map(node).join('')}${others.length ? '' : `<button type="button" class="pnode bud" data-invite><span class="pav">+</span><b>Invite</b><small>your co-parent</small></button>`}</div>
         <span class="tree-heart" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg></span>
-        <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${kidOrder(members).map(kidNode).join('')}</div>
-      </section>
-      <section class="ktiles" aria-label="About the kids">${kidTiles()}</section>`;
-    requestAnimationFrame(() => { fitHome(); drawTreeLines(); checkHearts(); });
+        <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${kidOrder(members).map(kidNode).join('') || (edit ? '<p class="quiet">Add your kids with the buttons below.</p>' : '')}</div>
+      </section>${adds}`;
   }
+  const whoseText = (k) => {
+    if (k.parent === 'both' || !k.parent) return 'Ours';
+    if (k.parent === me()) return 'Yours';
+    const m = memberById(k.parent);
+    return m ? `${m.name}'s` : 'Ours';
+  };
   // Your own other kids sit on your side, shared kids in the middle, your co-parent's on their side.
   function kidOrder(members) {
     const pos = (k) => {
@@ -850,9 +869,9 @@
     if (!tree) return;
     tree.classList.toggle('compact', tree.getBoundingClientRect().height < 330);
   }
-  function drawTreeLines() {
-    const tree = $('#home .tree');
-    if (!tree || current !== 'home') return;
+  function drawTreeLines(root) {
+    const tree = $((root || '#home') + ' .tree');
+    if (!tree || tree.offsetParent === null) return;
     const box = tree.getBoundingClientRect();
     if (!box.width) return;
     const pts = (sel) => $$(sel, tree).map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2 - box.left, top: r.top - box.top, bottom: r.bottom - box.top }; });
@@ -875,7 +894,96 @@
     svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
     svg.innerHTML = `<path d="${d.join(' ')}"/>` + (solo.length ? `<path class="solo" d="${solo.join(' ')}"/>` : '');
   }
-  addEventListener('resize', () => { if (current === 'home') drawTreeLines(); });
+  addEventListener('resize', () => { if (current === 'home') drawTreeLines('#home'); if (current === 'tree') drawTreeLines('#treeedit'); });
+
+  /* ================= Edit family tree ================= */
+  function openTreeEdit() {
+    history.pushState({ v: 'tree' }, '');
+    render('tree', 'fwd');
+  }
+  function drawTreeEdit() {
+    $('#treeedit').innerHTML = treeHtml(true);
+    requestAnimationFrame(() => drawTreeLines('#treeedit'));
+  }
+  function openMemberForm(id) {
+    const m = memberById(id);
+    if (!m) return;
+    if (id !== me()) {
+      openForm({ title: m.name, fields: [], save: 'OK', onSubmit: () => 'Only ' + m.name + ' can change their own details, from their phone.' });
+      $('#form-body').innerHTML = `<p class="lead">${esc(m.name)} is ${esc(m.label)} here. Only ${esc(m.name)} can change their own name, from their phone.</p>`;
+      return;
+    }
+    const custom = LABELS.includes(m.label) ? '' : m.label;
+    openForm({
+      title: 'You',
+      fields: [
+        { id: 'name', label: 'Your first name', type: 'text', value: m.name, max: 30 },
+        { id: 'label', label: 'What the kids call you', type: 'chips', value: custom ? 'other' : m.label, options: LABELS.map((l) => [l, l]).concat([['other', 'Something else']]) },
+        { id: 'other', label: 'Something else', type: 'text', value: custom, max: 20, placeholder: 'e.g. Daddy, Ma' }
+      ],
+      onSubmit: async (v) => {
+        const label = v.label === 'other' ? v.other : v.label;
+        if (!v.name) { toast('Add your first name'); return false; }
+        if (!label) { toast('Pick what the kids call you'); return false; }
+        await saveMe(v.name, label);
+      }
+    });
+  }
+  const whoseOpts = () => {
+    const other = S.members.find((m) => m.id !== me());
+    return [['both', 'Ours'], [me(), 'Just mine']].concat(other ? [[other.id, `Just ${other.name}'s`]] : []);
+  };
+  function openKidEditForm(id) {
+    const k = kidById(id);
+    if (!k) return;
+    openForm({
+      title: k.name,
+      fields: [
+        { id: 'name', label: 'Name', type: 'text', value: k.name, max: 30 },
+        { id: 'birthday', label: 'Birthday', type: 'date', value: k.birthday || '' },
+        { id: 'parent', label: 'Whose child?', type: 'chips', value: k.parent || 'both', options: whoseOpts() },
+        { id: 'color', label: 'Their color', type: 'swatches', value: kidColor(k), options: KID_COLORS.map((h, i) => [h, KID_COLOR_NAMES[i], h]) }
+      ],
+      onSubmit: async (v) => {
+        if (!v.name) { toast('Add their name'); return false; }
+        if (v.birthday && v.birthday > todayStr()) { toast("That birthday hasn't happened yet"); return false; }
+        await updateKid(id, (c) => { c.name = v.name; c.birthday = v.birthday || null; c.parent = v.parent || 'both'; c.color = okHex(v.color) || c.color; });
+      },
+      deleteLabel: `Remove ${k.name} from the family`,
+      onDelete: async () => {
+        if (!confirm(`Remove ${k.name}? Their page, sizes and notes go too. Their wishes stay on the list.`)) return;
+        await TN.remove(k.id);
+        if (S.photos[k.id]) await TN.remove('ph-' + k.id);
+        for (const it of S.items) if (it.kidId === k.id) await TN.put({ ...strip(it), kidId: null });
+      }
+    });
+  }
+  function openAddKidForm(parent) {
+    const other = S.members.find((m) => m.id !== me());
+    const who = parent === 'both' ? 'together' : parent === me() ? 'of yours' : `of ${other ? other.name + "'s" : 'theirs'}`;
+    openForm({
+      title: `Add a child ${who}`,
+      fields: [
+        { id: 'name', label: 'Name', type: 'text', value: '', max: 30 },
+        { id: 'birthday', label: 'Birthday (optional)', type: 'date', value: '' }
+      ],
+      save: 'Add',
+      onSubmit: async (v) => {
+        if (!v.name) { toast('Add their name'); return false; }
+        if (v.birthday && v.birthday > todayStr()) { toast("That birthday hasn't happened yet"); return false; }
+        await saveKid(normKid({ id: 'kd' + uid(), name: v.name, parent, birthday: v.birthday || null, created: Date.now() }));
+        return `${v.name} added`;
+      }
+    });
+  }
+  $('#treeedit').addEventListener('click', (e) => {
+    const t = e.target;
+    let el;
+    if ((el = t.closest('[data-edit-member]'))) return openMemberForm(el.dataset.editMember);
+    if ((el = t.closest('[data-edit-kid]'))) return openKidEditForm(el.dataset.editKid);
+    if ((el = t.closest('[data-add-kid]'))) return openAddKidForm(el.dataset.addKid);
+    if (t.closest('[data-invite]')) go('invite');
+  });
   $('#home').addEventListener('click', async (e) => {
     const t = e.target;
     const ok = t.closest('[data-size-ok]');
@@ -1297,7 +1405,7 @@
   $('#soon-add').addEventListener('click', () => openDateForm(null, null));
 
   /* ================= Settings tab ================= */
-  $('#set-edit').addEventListener('click', () => go('me'));
+  $('#set-edit').addEventListener('click', () => openTreeEdit());
   $('#set-invite').addEventListener('click', () => go('invite'));
   $('#set-recovery').addEventListener('click', () => {
     $('#rec-key').hidden = true; $('#rec-copy').hidden = true; $('#rec-make').hidden = false;
@@ -1329,7 +1437,7 @@
   });
 
   /* ================= Adding and changing wishes ================= */
-  const redraw = () => { if (enter[current] && (isTab(current) || current === 'kid')) enter[current](); };
+  const redraw = () => { if (enter[current] && (isTab(current) || current === 'kid' || current === 'tree')) enter[current](); };
 
   function openAdd(forKid) {
     $('#f-add').reset();
@@ -1501,6 +1609,7 @@
     home() { drawHome(); },
     list() { drawList(); },
     soon() { drawSoon(); },
+    tree() { drawTreeEdit(); },
     kid() { drawKid(); },
     settings() {
       const my = S.me || { name: '', label: '' };

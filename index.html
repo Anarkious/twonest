@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 <div id="app">
@@ -239,6 +239,17 @@
   <div class="scroller"><div id="soon" class="items"></div></div>
 </section>
 
+<!-- ============ Edit family tree ============ -->
+<section id="v-tree" class="view" hidden>
+  <header class="bar">
+    <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 class="bartitle">Edit family tree</h1>
+    <span class="icon" aria-hidden="true"></span>
+  </header>
+  <p class="treehint">Tap anyone to change their details.</p>
+  <div id="treeedit" class="treeedit"></div>
+</section>
+
 <!-- ============ One child (locked, tabs) ============ -->
 <section id="v-kid" class="view" hidden>
   <div class="khero">
@@ -268,7 +279,7 @@
   <div class="scroller">
     <div class="pad">
       <div class="mecard"><span id="s-avatar" class="avatar" aria-hidden="true"></span><span class="txt"><b id="s-name"></b><small id="s-label"></small></span></div>
-      <button id="set-edit" class="secondary" type="button">Edit family setup</button>
+      <button id="set-edit" class="secondary" type="button">Edit family tree</button>
       <button id="set-invite" class="secondary" type="button">Invite your co-parent</button>
       <button id="set-recovery" class="secondary" type="button">Recovery key</button>
       <p class="note" id="s-status"></p>
@@ -382,7 +393,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="sync.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="sync.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
