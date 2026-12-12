@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '16';
+  const APP_VERSION = '17';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -760,44 +760,49 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkHearts, 400); });
 
   /* ================= Family (landing) ================= */
-  function freshCards() {
-    const cards = [];
-    // A size that might be out of date
-    let stale = null;
-    for (const k of S.kids) for (const z of k.sizes) {
-      if (z.value && Date.now() - (z.at || 0) > STALE && (!stale || (z.at || 0) < (stale.z.at || 0))) stale = { k, z };
+  // Four tiles about the kids, in a 2x2 grid: birthdays, sizes, growing, wishes.
+  function kidTiles() {
+    const kids = S.kids;
+    if (!kids.length) return '';
+    const MAX = 3;
+    const rowsHtml = (rows, empty) => {
+      if (!rows.length) return `<span class="tempty">${esc(empty)}</span>`;
+      const shown = rows.slice(0, MAX).map((r) => `<span class="trow"><i style="background:${r.c}"></i><b>${esc(r.name)}</b><em class="${r.flag ? 'flag' : ''}">${esc(r.val)}</em></span>`).join('');
+      return shown + (rows.length > MAX ? `<span class="tmore">and ${rows.length - MAX} more</span>` : '');
+    };
+    const tile = (cls, attrs, icon, title, rows, empty) =>
+      `<button type="button" class="ktile ${cls}" ${attrs}><span class="thead">${icon}<span>${esc(title)}</span></span>${rowsHtml(rows, empty)}</button>`;
+    // Birthdays: soonest first
+    const bdays = kids.map((k) => ({ k, nb: nextBirthday(k) })).filter((x) => x.nb).sort((a, b) => a.nb.days - b.nb.days)
+      .map(({ k, nb }) => ({ c: kidColor(k), name: k.name, val: nb.days === 0 ? 'today!' : nb.days === 1 ? 'tomorrow' : `${nb.days} days` }));
+    // Sizes: shoes if saved, otherwise their first size
+    let sizeKid = kids[0];
+    const sizes = [];
+    for (const k of kids) {
+      const z = k.sizes.find((x) => /shoe/i.test(x.label)) || k.sizes[0];
+      if (!z) continue;
+      const stale = Date.now() - (z.at || 0) > STALE;
+      if (stale && sizeKid === kids[0]) sizeKid = k;
+      sizes.push({ c: kidColor(k), name: k.name, val: stale ? `${z.value} · check?` : `${/shoe/i.test(z.label) ? 'shoe ' : ''}${z.value}`, flag: stale });
     }
-    if (stale) {
-      const months = stale.z.at ? Math.max(4, Math.floor((Date.now() - stale.z.at) / (30 * 86400000))) : null;
-      cards.push(`<div class="fcard warn"><span class="ftxt"><b>Still ${esc(stale.z.value)}?</b> ${esc(stale.k.name)}'s ${esc(stale.z.label.toLowerCase())} size is ${months ? months + ' months old' : 'not dated'}</span>
-        <button type="button" class="fbtn" data-size-ok="${esc(stale.k.id)}|${esc(stale.z.id)}">Yes</button>
-        <button type="button" class="fbtn dark" data-size-edit="${esc(stale.k.id)}|${esc(stale.z.id)}">Update</button></div>`);
+    if (!sizes.length) sizeKid = kids[0];
+    // Growing: latest height mark
+    const grow = [];
+    let growKid = kids[0];
+    for (const k of kids) {
+      const marks = [...k.heights].sort((a, b) => a.at - b.at);
+      if (!marks.length) continue;
+      if (!grow.length) growKid = k;
+      grow.push({ c: kidColor(k), name: k.name, val: fmtIn(marks[marks.length - 1].in) });
     }
-    // Something coming up soon: a birthday within 30 days, or a date within 2 weeks
-    const today = todayStr(), soon = [];
-    for (const k of S.kids) {
-      const nb = nextBirthday(k);
-      if (nb && nb.days <= 30) soon.push({ days: nb.days, text: nb.days === 0 ? `${k.name}'s birthday is today!` : `${k.name} turns ${nb.turns} in ${plural(nb.days, 'day', 'days')}`, k });
-      for (const d of k.dates) { const n = dayNum(d.date) - dayNum(today); if (n >= 0 && n <= 14) soon.push({ days: n, text: `${d.text} · ${n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'}`, k }); }
-    }
-    soon.sort((a, b) => a.days - b.days);
+    // Wishes still open
+    const wishes = kids.map((k) => ({ k, n: S.items.filter((it) => it.kidId === k.id && it.status === 'open').length }))
+      .filter((x) => x.n).map(({ k, n }) => ({ c: kidColor(k), name: k.name, val: `${n} open` }));
     const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
-    if (soon[0]) cards.push(`<button type="button" class="fcard" data-goto-soon><span class="ficon" style="--c:${kidColor(soon[0].k)};--cs:${tint(kidColor(soon[0].k), 0.86)}">${CAL}</span><span class="ftxt"><b>${esc(soon[0].text)}</b></span></button>`);
-    // Latest news, the other home's first
-    const recent = S.log.filter((ev) => Date.now() - ev.at < 14 * 86400000);
-    const theirs = recent.filter((ev) => ev.actor !== me());
-    const news = [...theirs.slice(0, 2), ...recent.filter((ev) => ev.actor === me())].slice(0, 2);
-    if (!news.length && S.log[0]) news.push(S.log[0]);
-    for (const ev of news) {
-      const k = ev.kidId && kidById(ev.kidId);
-      const c = k ? kidColor(k) : '#12A39C';
-      cards.push(`<button type="button" class="fcard" ${k ? `data-kid="${esc(k.id)}"` : 'data-goto="list"'}><span class="ficon" style="--c:${c};--cs:${tint(c, 0.86)}">${ICON[ev.verb] || ICON.add}</span><span class="ftxt">${esc(eventText(ev))}</span><time>${esc(ago(ev.at))}</time></button>`);
-    }
-    const open = S.items.filter((it) => it.status === 'open').length;
-    if (open && cards.length < 4) cards.push(`<button type="button" class="fcard" data-goto="list"><span class="ficon" style="--c:#12A39C;--cs:${tint('#12A39C', 0.86)}">${GIFT}</span><span class="ftxt"><b>${plural(open, 'wish', 'wishes')}</b> up for grabs</span></button>`);
-    const empty = S.kids.find((k) => !k.birthday || !k.sizes.length || !k.loves.length);
-    if (empty && cards.length < 4) cards.push(`<button type="button" class="fcard" data-kid="${esc(empty.id)}"><span class="ficon" style="--c:${kidColor(empty)};--cs:${tint(kidColor(empty), 0.86)}">${ICON.profile}</span><span class="ftxt"><b>Fill in ${esc(empty.name)}'s page</b> birthday, sizes and favorite things</span></button>`);
-    return cards.slice(0, 4).join('');
+    return tile('lav', 'data-goto-soon', CAL, 'Birthdays', bdays, 'Add birthdays on each kid\'s page')
+      + tile('tq', `data-kid-tab="${esc(sizeKid.id)}|sizes"`, ICON.size, 'Sizes', sizes, 'Add sizes so gifts fit')
+      + tile('tq', `data-kid-tab="${esc(growKid.id)}|height"`, ICON.height, 'Growing', grow, 'Add a height mark')
+      + tile('lav', 'data-goto="list"', GIFT, 'Wishes', wishes, 'Nothing open right now');
   }
   function drawHome() {
     const others = S.members.filter((m) => m.id !== me());
@@ -826,7 +831,7 @@
         <span class="tree-heart" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg></span>
         <div class="gen kidsrow ${S.kids.length > 3 ? 'many' : ''}">${kidOrder(members).map(kidNode).join('')}</div>
       </section>
-      <section class="fresh"><h2>New from both homes</h2>${freshCards() || '<p class="quiet">Sizes, height marks and wishes either of you add show up here.</p>'}</section>`;
+      <section class="ktiles" aria-label="About the kids">${kidTiles()}</section>`;
     requestAnimationFrame(() => { fitHome(); drawTreeLines(); checkHearts(); });
   }
   // Your own other kids sit on your side, shared kids in the middle, your co-parent's on their side.
@@ -841,13 +846,9 @@
   // Half the screen for the family chart, half for up to four cards: shrink the circles on
   // short screens, and drop cards from the end if they don't fit.
   function fitHome() {
-    const tree = $('#home .tree'), fresh = $('#home .fresh');
-    if (!tree || !fresh) return;
+    const tree = $('#home .tree');
+    if (!tree) return;
     tree.classList.toggle('compact', tree.getBoundingClientRect().height < 330);
-    const bottom = fresh.getBoundingClientRect().bottom;
-    if (!bottom) return;
-    const cards = $$('.fcard', fresh);
-    for (let i = cards.length - 1; i > 0 && cards[i].getBoundingClientRect().bottom > bottom + 1; i--) cards[i].remove();
   }
   function drawTreeLines() {
     const tree = $('#home .tree');
@@ -888,6 +889,8 @@
     if (ed) { const [kid, sz] = ed.dataset.sizeEdit.split('|'); openSizeForm(kid, sz); return; }
     if (t.closest('[data-goto]')) { showList(); return; }
     if (t.closest('[data-goto-soon]')) { selectTab('soon'); return; }
+    const kt = t.closest('[data-kid-tab]');
+    if (kt) { const [kid, tab] = kt.dataset.kidTab.split('|'); openKid(kid, tab); return; }
     if (t.closest('[data-invite]')) { go('invite'); return; }
     const ht = t.closest('[data-heart]');
     if (ht) { sendHeart(ht.dataset.heart); return; }
