@@ -1,5 +1,6 @@
 {
   /* ================= Saved data (this phone only, for now) ================= */
+  const APP_VERSION = '6';
   const KEY = 'twonest:v1';
   const fresh = () => ({ me: null, kids: [], code: null, items: [], log: [], setupDone: false });
   let S = fresh();
@@ -552,6 +553,7 @@
       $('#s-avatar').textContent = me.name.charAt(0).toUpperCase();
       $('#s-name').textContent = me.name;
       $('#s-label').textContent = me.label ? `Your child calls you ${me.label}` : '';
+      $('#s-version').textContent = 'TwoNest version ' + APP_VERSION;
     }
   };
 
@@ -570,7 +572,22 @@
   render(first, null);
 
   // Offline support. Service workers only run on https:// or on localhost.
+  // When a new version arrives, reload once so it shows right away.
   if ('serviceWorker' in navigator) {
-    addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+        // Also check for an update whenever the app comes back to the front.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+      }).catch(() => {});
+    });
   }
 }
