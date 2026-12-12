@@ -240,16 +240,44 @@ window.TN = (() => {
     subscribe();
   }
 
+  // Invite code -> key that locks the server's short-lived copy of the family key.
+  // Deliberately slow (PBKDF2, 600,000 rounds) so each guess is expensive.
+  const CODE_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  async function codeKey(code) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('twonest.invite-code.v1'), iterations: 600000 },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  function parseCode(text) {
+    const c = String(text).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return c.length === 6 && [...c].every((ch) => CODE_ALPHA.includes(ch)) ? { code: c, key: null } : null;
+  }
   function parseInvite(text) {
     const m = String(text).match(/#join=([A-Za-z0-9]{6})\.([A-Za-z0-9_-]{43})/);
     return m ? { code: m[1].toUpperCase(), key: m[2] } : null;
   }
   async function joinFamily(invite, prf = pendingPrf) {
-    const { data: fid, error } = await sb.rpc('join_family', { p_code: invite.code });
-    if (error) throw new TNError(/too many/.test(error.message) ? 'Too many wrong tries. Wait an hour and try again.' : 'Could not join.');
-    if (!fid) throw new TNError('This invite is used, expired or wrong. Ask for a new one.');
+    let fid, raw;
+    if (invite.key) {
+      const { data, error } = await sb.rpc('join_family', { p_code: invite.code });
+      if (error) throw new TNError(/too many/.test(error.message) ? 'Too many wrong tries. Wait an hour and try again.' : 'Could not join.');
+      if (!data) throw new TNError('This invite is used, expired or wrong. Ask for a new one.');
+      fid = data; raw = unb64u(invite.key);
+    } else {
+      const { data, error } = await sb.rpc('join_with_code', { p_code: invite.code });
+      if (error) throw new TNError(/too many/.test(error.message) ? 'Too many wrong tries. Wait an hour and try again.' : 'Could not join. Check your connection.');
+      if (!data || !data.family) throw new TNError("That code didn't work. It may be mistyped, used, expired, or from before this update. Ask for a new code.");
+      try {
+        const [iv, ct] = data.wrapped.split('.');
+        raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(iv) }, await codeKey(invite.code), unb64u(ct)));
+      } catch (e) {
+        await sb.rpc('leave_family');
+        throw new TNError('That code could not unlock the family. Ask for a new code.');
+      }
+      fid = data.family;
+    }
     device.familyId = fid;
-    await useFamilyKey(unb64u(invite.key));
+    await useFamilyKey(raw);
     await saveDevice(prf);
     rows.clear(); outbox = new Set();
     await pull();
@@ -350,9 +378,11 @@ window.TN = (() => {
   /* ---------- invites and recovery ---------- */
   async function makeInvite() {
     if (!online || !sb) throw new TNError("You're offline. Connect to the internet, then lock and unlock TwoNest.");
-    const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    const code = Array.from(rand(6), (n) => ALPHA[n % ALPHA.length]).join('');
-    const { data: expires, error } = await sb.rpc('create_invite', { p_code: code });
+    let code = '';
+    while (code.length < 6) { const n = rand(1)[0]; if (n < 248) code += CODE_ALPHA[n % 31]; }   // no bias
+    const iv = rand(12);
+    const wrapped = b64u(iv) + '.' + b64u(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await codeKey(code), familyRaw));
+    const { data: expires, error } = await sb.rpc('create_invite', { p_code: code, p_wrapped: wrapped });
     if (error) throw new TNError('Could not make an invite. Check your connection.');
     const link = `${location.origin}${location.pathname}#join=${code}.${b64u(familyRaw)}`;
     return { code, link, expires };
@@ -383,7 +413,7 @@ window.TN = (() => {
     hasPrf: () => !!(device && device.prf),
     userId: () => device && device.userId,
     prepareNew, registerPasskey, touchForKey, startFamily, joinFamily, recover, prepareUnlock, unlock, lock,
-    parseInvite, parseRecovery,
+    parseInvite, parseRecovery, parseCode,
     put, remove, makeInvite, makeRecoveryKey, leaveAndForget,
     list: () => [...rows.values()].filter((r) => !r.deleted).map((r) => ({ ...r.obj, _at: r.updated_at })),
     onChange: (f) => { listeners.add(f); return () => listeners.delete(f); },

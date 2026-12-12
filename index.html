@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <div id="app">
@@ -160,13 +160,13 @@
   <div class="scroller">
     <div class="form">
       <h2>Invite your co-parent</h2>
-      <p class="lead">Send them this link. They open it on their phone and touch their fingerprint. It works once, for 48 hours.</p>
+      <p class="lead">Give them this code. On their phone they open TwoNest, tap "I have an invite from my co-parent" and type it. It works once, for 48 hours.</p>
       <p class="code" id="inv-code" aria-label="Invite code">…</p>
       <div class="pair">
         <button id="inv-share" class="secondary" type="button" disabled>Share invite</button>
-        <button id="inv-copy" class="secondary" type="button" disabled>Copy link</button>
+        <button id="inv-copy" class="secondary" type="button" disabled>Copy code</button>
       </div>
-      <p class="note" id="inv-note">The link carries your family's unscrambling key, so send it only to your co-parent. The code alone isn't enough to join.</p>
+      <p class="note" id="inv-note">Give it only to your co-parent: whoever enters it joins your family.</p>
     </div>
   </div>
   <footer class="foot"><button id="inv-done" class="primary" type="button">Go to our list</button></footer>
@@ -182,10 +182,11 @@
   <div class="scroller">
     <form id="f-join" class="form" novalidate>
       <h2>Join your co-parent</h2>
-      <p class="lead">The easiest way: open the invite link your co-parent sent you. Or paste it here.</p>
-      <label class="field">Invite link or recovery key
-        <input id="join-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste here" enterkeyhint="go">
+      <p class="lead">Type the code your co-parent gave you.</p>
+      <label class="field">Invite code
+        <input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. 8K7-R6N" enterkeyhint="go">
       </label>
+      <p class="quiet">Restoring with a recovery key? Paste it in the same box.</p>
       <button id="join-own" class="link left" type="button">Set up my own list instead</button>
     </form>
   </div>
@@ -336,7 +337,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="sync.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="sync.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

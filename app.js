@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '9';
+  const APP_VERSION = '10';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -417,10 +417,11 @@
       toast(errText(e));
     }
   }
-  const inviteText = () => `Join our family list on TwoNest. Open this link on your phone (it works once, for 48 hours):\n${invite.link}`;
+  const nice = (c) => c.slice(0, 3) + '-' + c.slice(3);
+  const inviteText = () => `Join our family list on TwoNest. Open ${location.origin}${location.pathname} in Safari or Chrome, tap "I have an invite from my co-parent" and enter this code: ${nice(invite.code)}\n(It works once, for 48 hours.)`;
   $('#inv-copy').addEventListener('click', async () => {
     if (!invite) return;
-    try { await navigator.clipboard.writeText(invite.link); toast('Link copied'); }
+    try { await navigator.clipboard.writeText(nice(invite.code)); toast('Code copied'); }
     catch (e) { toast("Couldn't copy. Use Share instead."); }
   });
   $('#inv-share').addEventListener('click', async () => {
@@ -437,9 +438,12 @@
     const text = $('#join-code').value.trim();
     const inv = TN.parseInvite(text);
     if (inv) { pendingInvite = inv; secureMode = 'join'; go('secure'); return; }
+    const code = TN.parseCode(text);
+    if (code) { pendingInvite = code; secureMode = 'join'; go('secure'); return; }
     const rec = TN.parseRecovery(text);
     if (rec) { pendingRecovery = rec; secureMode = 'recover'; go('secure'); return; }
-    toast(/^[A-Za-z0-9-]{6,7}$/.test(text) ? 'The code alone isn\'t enough. Paste the whole invite link.' : "That isn't an invite link or recovery key.");
+    if (!text) { toast('Type the code your co-parent gave you'); return; }
+    toast("That code doesn't look right. It's 6 letters and numbers, like 8K7-R6N.");
   });
   $('#join-own').addEventListener('click', () => { secureMode = 'new'; go('me'); });
 
