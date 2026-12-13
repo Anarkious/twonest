@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '49';
+  const APP_VERSION = '50';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1162,7 +1162,6 @@
   // Four tiles about the kids, in a 2x2 grid: birthdays, sizes, growing, wishes.
   function kidTiles() {
     const kids = S.kids;
-    if (!kids.length) return '';
     const full = split === 0, MAX = full ? 4 : 3;
     const rowsHtml = (rows, empty) => {
       if (!rows.length) return `<span class="tempty">${esc(empty)}</span>`;
@@ -1171,6 +1170,13 @@
     };
     const tile = (cls, attrs, icon, title, rows, empty) =>
       `<button type="button" class="ktile ${cls}" ${attrs}><span class="thead">${icon}<span>${esc(title)}</span></span>${rowsHtml(rows, empty)}</button>`;
+    // no kids yet: the same cards, quiet (kids are added in Settings, Edit family)
+    if (!kids.length) {
+      const blank = (cls, icon, title) => tile(cls, '', icon, title, [], 'Nothing yet');
+      const CAL0 = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
+      return blank('lav', CAL0, 'Birthdays') + blank('tq', ICON.size, 'Sizes') + blank('tq', ICON.height, 'Growing') + blank('lav', GIFT, 'Wishes')
+        + (full ? blank('tq', ICON.profile, 'Loves') + blank('lav', ICON.size, 'Good to know') + blank('lav', CAL0, 'Coming up') + blank('tq', ICON.profile, 'Favorite colors') : '');
+    }
     // Birthdays: soonest first
     const bdays = kids.map((k) => ({ k, nb: nextBirthday(k) })).filter((x) => x.nb).sort((a, b) => a.nb.days - b.nb.days)
       .map(({ k, nb }) => ({ c: kidColor(k), name: k.name, val: nb.days === 0 ? 'today!' : nb.days === 1 ? 'tomorrow' : `${nb.days} days` }));
