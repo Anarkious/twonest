@@ -177,6 +177,10 @@ window.TN = (() => {
     if (error) throw error;
     let changed = false;
     for (const r of data) changed = (await mergeRow(r)) || changed;
+    // Something erased on the server (not just marked removed) is erased on this phone too. Only rows
+    // that were synced before count; a change still waiting to be sent stays.
+    const there = new Set(data.map((r) => r.id));
+    for (const [id, r] of rows) if (r.updated_at && !outbox.has(id) && !there.has(id)) { rows.delete(id); changed = true; }
     // When someone moves to a new browser, their old account id points to the new one.
     try {
       const mv = await sb.from('member_moves').select('old_id,new_id').eq('family_id', device.familyId);
