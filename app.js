@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '42';
+  const APP_VERSION = '43';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -593,17 +593,17 @@
       s += `<g fill="#fff"><rect x="${x0}" y="487" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${x0}" y="493" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${gate + 8}" y="487" width="${x0 + 146 - gate - 8}" height="2" rx="1"/><rect x="${gate + 8}" y="493" width="${x0 + 146 - gate - 8}" height="2" rx="1"/>${pk.join('')}</g>`;
       return s;
     };
-    const cloudFill = eve ? '#FFE9DE' : '#FFFFFF', cloudUnder = eve ? '#EFCFCB' : '#DCE8F2';
+    const cloudFill = eve ? '#D9B3CF' : '#FFFFFF', cloudUnder = eve ? '#A9789F' : '#DCE8F2';
     const cloud = (x, y, k) => {
       const parts = [[0, 0, 22], [-20, 6, 15], [20, 5, 16], [-8, -10, 15], [10, -9, 13]];
       return `<g fill="${cloudFill}"><ellipse cx="${x}" cy="${(y + 14 * k).toFixed(1)}" rx="${(30 * k).toFixed(1)}" ry="${(4 * k).toFixed(1)}" fill="${cloudUnder}"/>` +
         parts.map(([dx, dy, r], i) => `<circle class="billow" style="animation-duration:${(7 + i * 1.7).toFixed(1)}s;animation-delay:${dl(0)}" cx="${(x + dx * k).toFixed(1)}" cy="${(y + dy * k).toFixed(1)}" r="${(r * k).toFixed(1)}"/>`).join('') +
         `<rect x="${(x - 34 * k).toFixed(1)}" y="${(y + 2 * k).toFixed(1)}" width="${(68 * k).toFixed(1)}" height="${(14 * k).toFixed(1)}" rx="${(7 * k).toFixed(1)}"/></g>`;
     };
-    const sunY = eve ? 330 : 120, sunX = 300;
-    const clouds = [[262, sunY + 26, 1, 70, -10], [344, sunY - 22, 0.8, 84, -50], [330, sunY + 50, 0.62, 64, -30]]
+    const sunY = eve ? 408 : 120, sunX = 300, cy = eve ? 240 : sunY;   // at dusk the sun is setting behind the hill
+    const clouds = [[262, cy + 26, 1, 70, -10], [344, cy - 22, 0.8, 84, -50], [330, cy + 50, 0.62, 64, -30]]
       .map(([x, y, k, dur, d]) => `<g class="cloud"><g class="near" style="animation-duration:${dur}s;animation-delay:${dl(d)}">${cloud(x, y, k)}</g></g>`).join('') +
-      [[eve ? 300 : 132, 0.7, 58, -8], [eve ? 250 : 196, 0.55, 74, -40], [eve ? 210 : 100, 0.45, 90, -66], [eve ? 330 : 236, 0.5, 66, -24]]
+      [[eve ? 200 : 132, 0.7, 58, -8], [eve ? 150 : 196, 0.55, 74, -40], [eve ? 110 : 100, 0.45, 90, -66], [eve ? 280 : 236, 0.5, 66, -24]]
       .map(([y, k, dur, d]) => `<g class="cloud"><g class="stray" style="animation-duration:${dur}s;animation-delay:${dl(d)}">${cloud(236, y, k)}</g></g>`).join('');
     // the tree (and the swing set in front of it) between the homes; with one home, beside it
     const tx = n === 1 ? 134 : 0, px = n === 1 ? -140 : 0;
@@ -626,7 +626,13 @@
       .map(([x, y]) => `<path class="blade" style="animation-delay:${dl(W(x))}" d="M${x} ${y}q1 -5 -1 -9M${x + 3} ${y}q0 -4 2 -7M${x - 3} ${y}q-1 -3 -3 -5" fill="none" stroke="#7DBF72" stroke-width="1.5" stroke-linecap="round"/>`).join('');
     const meadow = [[40, 600, '#F7A8C4', 4.5], [120, 640, '#FFE08A', 4.5], [250, 610, '#C8B6FF', 4.5], [350, 650, '#F7A8C4', 4.5], [90, 720, '#C8B6FF', 4.5], [300, 740, '#FFE08A', 4.5]]
       .map(([x, y, c, r], k) => `<g class="flower" style="transition-delay:${(2.3 + k * 0.15).toFixed(2)}s"><g class="stem" style="animation-delay:${dl(W(x))}"><path d="M${x} ${y + 12}q2 -8 0 -16" stroke="#5E9F5A" stroke-width="2" fill="none"/><circle cx="${x}" cy="${y - 4}" r="${r + 1.5}" fill="${c}"/><circle cx="${x}" cy="${y - 4}" r="2" fill="#FFF6CF"/></g></g>`).join('');
-    const lights = homes.map((h, i) => h.lit ? `<circle class="glow" cx="${xs[i] + 63}" cy="356" r="25" fill="url(#${p}glow)"/><circle class="lit" cx="${xs[i] + 63}" cy="356" r="9.75" stroke="#fff" stroke-width="3"/>` : '').join('');
+    const lights = homes.map((h, i) => {
+      if (!h.lit) return '';
+      const X = xs[i], wx = X + ((i === 0 || n === 1) ? 46 : 22) * 1.5;
+      return `<circle class="glow" cx="${X + 63}" cy="356" r="25" fill="url(#${p}glow)"/><circle class="lit" cx="${X + 63}" cy="356" r="9.75" stroke="#fff" stroke-width="3"/>` +
+        (eve ? `<circle class="glow" cx="${wx + 12}" cy="408" r="30" fill="url(#${p}glow)"/><rect class="lit" x="${wx}" y="395" width="24" height="25.5" rx="1.8" stroke="#fff" stroke-width="2.7"/><path d="M${wx + 12} 395V420.5M${wx} 407.75H${wx + 24}" stroke="#fff" stroke-width="1.8"/>` : '');
+    }).join('');
+    const duskStars = eve ? `<g class="duskstars" fill="#FFF6D6">${[[30, 40, 1.3], [92, 90, 1], [150, 26, 1.4], [214, 70, 1.1], [270, 30, 1.2], [350, 80, 1.3], [60, 150, 1], [180, 130, 0.9]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>` : '';
     const stars = [[40, 60, 1.6], [96, 34, 1.2], [150, 80, 1.8], [212, 40, 1.3], [262, 96, 1.5], [330, 54, 1.9], [356, 140, 1.2], [70, 150, 1.4], [190, 150, 1.1], [120, 196, 1.3], [300, 190, 1.5], [24, 230, 1.1]]
       .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
     return `<svg viewBox="${o.vb || '0 0 390 844'}" preserveAspectRatio="${o.par || 'xMidYMax slice'}">
@@ -634,14 +640,16 @@
         <linearGradient id="${p}night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F0C22"/><stop offset="1" stop-color="#2E2658"/></linearGradient>
         <linearGradient id="${p}dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E78C9"/><stop offset=".55" stop-color="#F6A99A"/><stop offset="1" stop-color="#FFD9A8"/></linearGradient>
         <linearGradient id="${p}day" x1="0" y1="0" x2="0" y2="1">${eve
-          ? '<stop offset="0" stop-color="#3E3A78"/><stop offset=".45" stop-color="#B3729A"/><stop offset=".8" stop-color="#F2A27E"/><stop offset="1" stop-color="#FFC98F"/>'
+          ? '<stop offset="0" stop-color="#1B1D4A"/><stop offset=".3" stop-color="#3A3170"/><stop offset=".43" stop-color="#8A4F86"/><stop offset=".5" stop-color="#E07A6E"/><stop offset=".56" stop-color="#F5A66E"/><stop offset="1" stop-color="#F5A66E"/>'
           : '<stop offset="0" stop-color="#8FD3EE"/><stop offset="1" stop-color="#E6F6FB"/>'}</linearGradient>
+        <linearGradient id="${p}dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E1638" stop-opacity="0"/><stop offset=".2" stop-color="#1E1638" stop-opacity=".85"/><stop offset="1" stop-color="#1E1638"/></linearGradient>
         <radialGradient id="${p}glow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".95"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
       </defs>
       <rect class="sky-night" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}night)"/>
       <rect class="sky-dawn" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}dawn)"/>
       <rect class="sky-day" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}day)"/>
-      <g class="sun">${eve ? `<circle cx="${sunX}" cy="${sunY}" r="70" fill="#FFC38A" opacity=".35"/><circle cx="${sunX}" cy="${sunY}" r="40" fill="#FFA45C"/>` : `<circle cx="${sunX}" cy="${sunY}" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="${sunX}" cy="${sunY}" r="34" fill="#FFD166"/>`}</g>
+      <g class="sun">${eve ? `<circle cx="${sunX}" cy="${sunY}" r="90" fill="#FF9A6A" opacity=".3"/><circle cx="${sunX}" cy="${sunY}" r="38" fill="#FF6F4A"/>` : `<circle cx="${sunX}" cy="${sunY}" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="${sunX}" cy="${sunY}" r="34" fill="#FFD166"/>`}</g>
+      ${duskStars}
       ${clouds}
       <path d="M-400 404L0 404C80 372 150 380 200 396C260 414 320 384 390 392L790 392L790 1000L-400 1000Z" fill="#CDEBC8"/>
       <path d="M-400 440L0 440C90 420 190 432 260 446C320 456 360 440 390 444L790 444L790 1000L-400 1000Z" fill="#B7DFB0"/>
@@ -654,7 +662,7 @@
       ${path}
       ${tufts}
       ${meadow}
-      ${eve ? '<rect class="dusk" x="-400" y="300" width="1190" height="700" fill="#2A1C47" style="pointer-events:none"/>' : ''}
+      ${eve ? `<rect class="dusk" x="-400" y="250" width="1190" height="750" fill="url(#${p}dusk)" style="pointer-events:none"/>` : ''}
       ${lights}
       <rect class="shade" x="-400" y="-400" width="1190" height="1244" fill="#140F2B" style="pointer-events:none"/>
       <g class="stars" fill="#FFF6D6">${stars}</g>

@@ -716,7 +716,11 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .lw .shade{opacity:.6;transition:opacity 2.21s ease .26s}
 .lw.awake .shade{opacity:0}
 .lw .dusk{opacity:0;transition:opacity 1.87s ease 1.19s}
-.lw.awake .dusk{opacity:.24}
+.lw.awake .dusk{opacity:.42}
+.lw .duskstars{opacity:0;transition:opacity 1.4s ease 2.4s}
+.lw.awake .duskstars{opacity:.55}
+.lw.awake .duskstars circle{animation:lwTwinkle 3.4s ease-in-out infinite}
+.lw.awake .duskstars circle:nth-child(2n){animation-delay:1.3s}
 .lw .cloud{opacity:0;transition:opacity 1.7s ease 1.19s}
 .lw.awake .cloud{opacity:1}
 .lw.awake .near{animation:lwNear 70s linear infinite}
