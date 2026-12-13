@@ -19,10 +19,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=43">
+<link rel="stylesheet" href="styles.css?v=44">
 </head>
 <body>
 <div id="app">
+<div id="world" class="lw" aria-hidden="true" hidden></div>
 
 <!-- ============ Welcome ============ -->
 <section id="v-welcome" class="view" hidden>
@@ -214,7 +215,6 @@
 
 <!-- ============ Locked (every time the app opens) ============ -->
 <section id="v-unlock" class="view" hidden>
-  <div id="unl-world" class="lw" aria-hidden="true"></div>
   <h2 id="unl-title" class="sr-only">TwoNest is locked</h2>
   <p id="unl-status" class="unl-msg" role="status"></p>
   <button id="unl-go" class="unl-print" type="button" aria-label="Unlock with your fingerprint">
@@ -224,7 +224,6 @@
 
 <!-- ============ Family (landing) ============ -->
 <section id="v-home" class="view tab" hidden>
-  <div id="homeworld" class="lw awake settled" aria-hidden="true" hidden></div>
   <div id="home" class="fam"></div>
   <div id="splitbar" class="splitbar" role="slider" tabindex="0" aria-label="Family chart and kid tiles" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1" aria-valuetext="Half and half"><span class="splitthumb"></span></div>
 </section>
@@ -395,7 +394,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="sync.js?v=43"></script>
-<script src="app.js?v=43"></script>
+<script src="sync.js?v=44"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>

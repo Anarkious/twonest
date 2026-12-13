@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '43';
+  const APP_VERSION = '44';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -171,6 +171,7 @@
   function render(v, dir) {
     const next = $('#v-' + v);
     $$('.view').forEach((el) => { el.hidden = el !== next; });
+    $('#world').hidden = !(v === 'unlock' || v === 'home');
     next.classList.remove('in-fwd', 'in-back');
     if (dir) { void next.offsetWidth; next.classList.add(dir === 'back' ? 'in-back' : 'in-fwd'); }
     current = v;
@@ -593,7 +594,7 @@
       s += `<g fill="#fff"><rect x="${x0}" y="487" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${x0}" y="493" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${gate + 8}" y="487" width="${x0 + 146 - gate - 8}" height="2" rx="1"/><rect x="${gate + 8}" y="493" width="${x0 + 146 - gate - 8}" height="2" rx="1"/>${pk.join('')}</g>`;
       return s;
     };
-    const cloudFill = eve ? '#D9B3CF' : '#FFFFFF', cloudUnder = eve ? '#A9789F' : '#DCE8F2';
+    const cloudFill = eve ? '#F59AC8' : '#FFFFFF', cloudUnder = eve ? '#FFB062' : '#DCE8F2';   // dusk clouds: pink, lit gold from below
     const cloud = (x, y, k) => {
       const parts = [[0, 0, 22], [-20, 6, 15], [20, 5, 16], [-8, -10, 15], [10, -9, 13]];
       return `<g fill="${cloudFill}"><ellipse cx="${x}" cy="${(y + 14 * k).toFixed(1)}" rx="${(30 * k).toFixed(1)}" ry="${(4 * k).toFixed(1)}" fill="${cloudUnder}"/>` +
@@ -632,6 +633,9 @@
       return `<circle class="glow" cx="${X + 63}" cy="356" r="25" fill="url(#${p}glow)"/><circle class="lit" cx="${X + 63}" cy="356" r="9.75" stroke="#fff" stroke-width="3"/>` +
         (eve ? `<circle class="glow" cx="${wx + 12}" cy="408" r="30" fill="url(#${p}glow)"/><rect class="lit" x="${wx}" y="395" width="24" height="25.5" rx="1.8" stroke="#fff" stroke-width="2.7"/><path d="M${wx + 12} 395V420.5M${wx} 407.75H${wx + 24}" stroke="#fff" stroke-width="1.8"/>` : '');
     }).join('');
+    const streaks = eve ? [[120, 300, 160, 7, '#FF7EB6', 70, -10], [270, 250, 180, 8, '#FFB15C', 84, -40], [70, 205, 130, 5, '#B48CFF', 76, -22], [310, 160, 120, 5, '#FF5F7E', 90, -60],
+      [190, 335, 210, 9, '#FFD36B', 66, -30], [340, 215, 110, 6, '#FF7EB6', 80, -5], [40, 120, 110, 4, '#7FA2FF', 94, -48], [230, 95, 140, 4, '#D58CFF', 88, -70]]
+      .map(([x, y, rx, ry, c, dur, d]) => `<g class="cloud"><g class="near" style="animation-duration:${dur}s;animation-delay:${dl(d)}"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}" opacity=".62"/><ellipse cx="${x + rx * 0.25}" cy="${y - ry * 0.6}" rx="${rx * 0.55}" ry="${ry * 0.55}" fill="${c}" opacity=".5"/></g></g>`).join('') : '';
     const duskStars = eve ? `<g class="duskstars" fill="#FFF6D6">${[[30, 40, 1.3], [92, 90, 1], [150, 26, 1.4], [214, 70, 1.1], [270, 30, 1.2], [350, 80, 1.3], [60, 150, 1], [180, 130, 0.9]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>` : '';
     const stars = [[40, 60, 1.6], [96, 34, 1.2], [150, 80, 1.8], [212, 40, 1.3], [262, 96, 1.5], [330, 54, 1.9], [356, 140, 1.2], [70, 150, 1.4], [190, 150, 1.1], [120, 196, 1.3], [300, 190, 1.5], [24, 230, 1.1]]
       .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
@@ -640,7 +644,7 @@
         <linearGradient id="${p}night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F0C22"/><stop offset="1" stop-color="#2E2658"/></linearGradient>
         <linearGradient id="${p}dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E78C9"/><stop offset=".55" stop-color="#F6A99A"/><stop offset="1" stop-color="#FFD9A8"/></linearGradient>
         <linearGradient id="${p}day" x1="0" y1="0" x2="0" y2="1">${eve
-          ? '<stop offset="0" stop-color="#1B1D4A"/><stop offset=".3" stop-color="#3A3170"/><stop offset=".43" stop-color="#8A4F86"/><stop offset=".5" stop-color="#E07A6E"/><stop offset=".56" stop-color="#F5A66E"/><stop offset="1" stop-color="#F5A66E"/>'
+          ? '<stop offset="0" stop-color="#0B0828"/><stop offset=".3" stop-color="#1C1258"/><stop offset=".37" stop-color="#43208F"/><stop offset=".43" stop-color="#8A27A3"/><stop offset=".49" stop-color="#D2348F"/><stop offset=".54" stop-color="#FF4F6E"/><stop offset=".59" stop-color="#FF8A3D"/><stop offset=".63" stop-color="#FFC63F"/><stop offset="1" stop-color="#FFD877"/>'
           : '<stop offset="0" stop-color="#8FD3EE"/><stop offset="1" stop-color="#E6F6FB"/>'}</linearGradient>
         <linearGradient id="${p}dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E1638" stop-opacity="0"/><stop offset=".2" stop-color="#1E1638" stop-opacity=".85"/><stop offset="1" stop-color="#1E1638"/></linearGradient>
         <radialGradient id="${p}glow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".95"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
@@ -648,8 +652,9 @@
       <rect class="sky-night" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}night)"/>
       <rect class="sky-dawn" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}dawn)"/>
       <rect class="sky-day" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}day)"/>
-      <g class="sun">${eve ? `<circle cx="${sunX}" cy="${sunY}" r="90" fill="#FF9A6A" opacity=".3"/><circle cx="${sunX}" cy="${sunY}" r="38" fill="#FF6F4A"/>` : `<circle cx="${sunX}" cy="${sunY}" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="${sunX}" cy="${sunY}" r="34" fill="#FFD166"/>`}</g>
+      <g class="sun">${eve ? `<circle cx="${sunX}" cy="${sunY}" r="130" fill="#FFB347" opacity=".25"/><circle cx="${sunX}" cy="${sunY}" r="78" fill="#FF7A3D" opacity=".35"/><circle cx="${sunX}" cy="${sunY}" r="38" fill="#FF5A36"/>` : `<circle cx="${sunX}" cy="${sunY}" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="${sunX}" cy="${sunY}" r="34" fill="#FFD166"/>`}</g>
       ${duskStars}
+      ${streaks}
       ${clouds}
       <path d="M-400 404L0 404C80 372 150 380 200 396C260 414 320 384 390 392L790 392L790 1000L-400 1000Z" fill="#CDEBC8"/>
       <path d="M-400 440L0 440C90 420 190 432 260 446C320 456 360 440 390 444L790 444L790 1000L-400 1000Z" fill="#B7DFB0"/>
@@ -683,73 +688,92 @@
   }
   const darkMode = () => !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   const calmMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  // The family page shows the same world, framed around the homes and yards.
-  const HW_VB = [0, 290, 390, 350];
-  let hwKey = '';
-  function drawHomeWorld(E) {
-    const fam = familyWorld(), eve = darkMode();
-    const key = JSON.stringify([fam, eve]);
-    if (E == null && key === hwKey) return;
-    hwKey = key;
-    $('#homeworld').innerHTML = lockWorld(fam, { p: 'H', E: E == null ? 30 : E, eve, vb: HW_VB.join(' '), par: 'xMidYMid meet' });
+  // ONE world sits behind both the lock screen and the family page (#world). Unlocking never swaps it:
+  // the sun comes up, then the same world glides up into the top of the family page while the cards
+  // rise on the same curve. Nothing restarts, nothing is replaced, so there's nothing to jolt.
+  const HW_VB = [0, 290, 390, 350];   // the family page frames this part of the world (homes, yards, kids)
+  const GLIDE = 1150;                  // ms; the world, the card sheet and the tab bar all share it
+  let worldMode = '', worldKey = '', gliding = false, homeReady = false, glideSeq = 0;
+  const worldEl = () => $('#world');
+  function setWorldNight() {
+    const w = worldEl();
+    glideSeq++; gliding = false;      // a lock in the middle of a glide cancels the rest of it
+    $('#home').classList.remove('prep', 'go'); $('#tabs').classList.remove('prep', 'go');
+    w.classList.remove('awake', 'settled', 'gliding');
+    w.style.transform = ''; w.style.opacity = '';
+    w.innerHTML = lockWorld(null, { p: 'W' });
+    worldMode = 'night'; worldKey = '';
   }
-  // world point -> pixel inside a box, for the family page's framing
+  // Arriving at the family page any other way (after setup, a reload): day already, no sunrise.
+  function setWorldDay() {
+    const fam = familyWorld(), eve = darkMode(), key = JSON.stringify([fam, eve]);
+    if (worldMode === 'day' && key === worldKey) return;
+    const w = worldEl();
+    w.innerHTML = lockWorld(fam, { p: 'W', E: 30, eve });
+    w.classList.add('awake', 'settled');
+    worldMode = 'day'; worldKey = key;
+  }
+  // world point -> pixel in a box (the family page's framing): homes at the bottom, sky above
   function hwMap(w, h) {
     const s = Math.min(w / HW_VB[2], h / HW_VB[3]);
-    const ox = (w - HW_VB[2] * s) / 2 - HW_VB[0] * s, oy = h - HW_VB[3] * s - HW_VB[1] * s;   // homes sit at the bottom, sky fills above
+    const ox = (w - HW_VB[2] * s) / 2 - HW_VB[0] * s, oy = h - HW_VB[3] * s - HW_VB[1] * s;
     return { s, at: (x, y) => [ox + x * s, oy + y * s] };
   }
-  let worldClock = 0;
+  // The transform that moves the lock screen's framing (full screen, homes centre stage) to the family
+  // page's framing. Usually almost the same scale, so it reads as one calm glide upward.
+  function worldFrame(boxH) {
+    const c = worldEl().getBoundingClientRect();
+    const s1 = Math.max(c.width / 390, c.height / 844);
+    const o1x = (c.width - 390 * s1) / 2, o1y = c.height - 844 * s1;
+    const m = hwMap(c.width, boxH), [o2x, o2y] = m.at(0, 0), A = m.s / s1;
+    return `translate(${(o2x - A * o1x).toFixed(2)}px, ${(o2y - A * o1y).toFixed(2)}px) scale(${A.toFixed(4)})`;
+  }
   function comingHome() {
-    const v = $('#v-unlock'), w = $('#unl-world');
-    const calm = calmMotion(), eve = darkMode();
-    w.innerHTML = lockWorld(familyWorld(), { p: 'L', eve });
+    const v = $('#v-unlock'), w = worldEl(), home = $('#home'), tabs = $('#tabs');
+    const calm = calmMotion(), eve = darkMode(), fam = familyWorld();
+    w.classList.remove('settled', 'awake', 'gliding');
+    w.style.transform = ''; w.style.opacity = '';
+    w.innerHTML = lockWorld(fam, { p: 'W', eve });
+    worldMode = 'day'; worldKey = JSON.stringify([fam, eve]);
     v.classList.add('opened');
     void w.offsetWidth;
     w.classList.add('awake');
-    worldClock = performance.now();
     buzz([12, 60, 10]);
+    let over = false;
+    // build the family page while the sun is still coming up (it's hidden, so this costs no layout)
+    setTimeout(() => { if (!over) { drawHome(); homeReady = true; } }, 2400);
     return new Promise((done) => {
-      let over = false;
-      const reset = () => {
-        v.hidden = true;
-        v.classList.remove('opened', 'flying');
-        v.style.zIndex = ''; v.style.clipPath = ''; v.style.opacity = '';
-        w.style.transform = '';
-        w.classList.remove('awake');
-        w.innerHTML = lockWorld(null);
-      };
-      // Nothing cuts away: the family page opens with the same world at the top, already in step with
-      // this one, and this one glides into that spot (one container transform) as the page settles in.
       const finish = () => {
         if (over) return; over = true;
         v.removeEventListener('pointerdown', finish);
         stepDepth = 0;
         history.replaceState({ v: 'home' }, '');
+        gliding = true;
+        home.classList.add('prep'); tabs.classList.add('prep');
         render('home', null);
-        drawHomeWorld((performance.now() - worldClock) / 1000 + 0.95);
-        fitHome();
-        const hw = $('#homeworld');
-        const R2 = hw.getBoundingClientRect(), V = v.getBoundingClientRect();
-        if (calm || !R2.width || hw.style.opacity === '0') { reset(); done(); return; }
-        const R1 = w.getBoundingClientRect();
-        const s1 = Math.max(R1.width / 390, R1.height / 844);
-        const o1x = R1.left + (R1.width - 390 * s1) / 2, o1y = R1.top + (R1.height - 844 * s1);
-        const m = hwMap(R2.width, R2.height), [o2x, o2y] = m.at(0, 0);
-        const A = m.s / s1;
-        const tx = R2.left + o2x - R1.left - A * (o1x - R1.left), ty = R2.top + o2y - R1.top - A * (o1y - R1.top);
-        v.hidden = false; v.style.zIndex = 5;
-        $('#home').classList.add('arrive'); $('#tabs').classList.add('arrive');
-        void v.offsetWidth;
-        v.classList.add('flying');
-        v.style.clipPath = `inset(${R2.top - V.top}px ${V.right - R2.right}px ${V.bottom - R2.bottom}px ${R2.left - V.left}px round 0px)`;
-        w.style.transform = `translate(${tx}px, ${ty}px) scale(${A})`;
-        setTimeout(() => { v.style.opacity = '0'; }, 900);
-        setTimeout(() => {
-          reset();
-          $('#home').classList.remove('arrive'); $('#tabs').classList.remove('arrive');
-          done();
-        }, 1250);
+        v.classList.remove('opened');
+        fitHome();                                    // lays out once; the world stays put while gliding
+        placeSplitbar();
+        const tiles = $('#home .ktiles');
+        if (tiles) home.style.setProperty('--rise', Math.max(0, innerHeight - tiles.getBoundingClientRect().top + 30).toFixed(0) + 'px');
+        const target = worldFrame(worldBoxH), seq = ++glideSeq;
+        done();                                       // the family page is open; the rest is motion
+        const end = () => {
+          if (seq !== glideSeq) return;
+          gliding = false;
+          home.classList.remove('prep', 'go'); tabs.classList.remove('prep', 'go');
+          w.classList.remove('gliding'); w.classList.add('settled');
+          fitHome(); placeSplitbar(); checkHearts();
+        };
+        if (calm) { w.style.transform = target; end(); return; }
+        // two frames: the browser paints the start state first, then everything moves together
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (seq !== glideSeq) return;
+          w.classList.add('gliding'); home.classList.add('go'); tabs.classList.add('go');
+          w.style.transform = target;
+          home.classList.remove('prep'); tabs.classList.remove('prep');
+          setTimeout(end, GLIDE + 450);
+        }));
       };
       v.addEventListener('pointerdown', finish);
       setTimeout(finish, calm ? 600 : 4000);
@@ -1258,20 +1282,20 @@
   }
   // Half the screen for the family chart, half for up to four cards: shrink the circles on
   // short screens, and drop cards from the end if they don't fit.
+  let worldBoxH = 0;
   function fitHome() {
-    const tree = $('#home .tree'), hw = $('#homeworld');
-    if (!tree) { hw.hidden = true; return; }
+    const tree = $('#home .tree');
+    if (!tree) return;
     const r = tree.getBoundingClientRect();
     tree.classList.toggle('compact', r.height < 330);
-    if (!tree.classList.contains('world')) { hw.hidden = true; return; }
-    drawHomeWorld();
-    // edge to edge: from the top of the screen, behind the title, down to where the cards begin
+    if (!tree.classList.contains('world') || current !== 'home') return;
+    if (!gliding) setWorldDay();
+    // the world shows from the top of the screen, behind the title, down to where the cards begin
     const host = $('#v-home').getBoundingClientRect();
-    const h = Math.max(0, r.bottom - host.top + 18);
-    hw.hidden = false;
-    hw.style.left = '0px'; hw.style.top = '0px'; hw.style.width = host.width + 'px'; hw.style.height = h + 'px';
-    hw.style.opacity = $('#home').style.getPropertyValue('--to') || '1';
-    placeWorldNodes(tree, r, { left: host.left, top: host.top, width: host.width, height: h });
+    worldBoxH = Math.max(0, r.bottom - host.top + 18);
+    const w = worldEl();
+    if (!gliding) { w.style.transform = worldFrame(worldBoxH); w.style.opacity = $('#home').style.getPropertyValue('--to') || '1'; }
+    placeWorldNodes(tree, r, { left: host.left, top: host.top, width: host.width, height: worldBoxH });
   }
   // The houses are the parents: each label sits under its home's fence, and the house above it is the
   // button (send a heart). A kid with one parent stands in front of that home; shared kids by the swings.
@@ -2223,11 +2247,11 @@
     },
     join() { $('#join-code').value = ''; },
     unlock() {
-      if (!$('#unl-world').firstChild) $('#unl-world').innerHTML = lockWorld(null);
+      if (worldMode !== 'night') setWorldNight();
       $('#unl-status').textContent = '';
       TN.prepareUnlock();
     },
-    home() { drawHome(); },
+    home() { if (homeReady) homeReady = false; else drawHome(); },
     list() { drawList(); },
     soon() { drawSoon(); },
     tree() { drawTreeEdit(); },
