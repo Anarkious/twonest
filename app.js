@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '50';
+  const APP_VERSION = '51';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -93,7 +93,7 @@
   const draft = { me: legacy ? legacy.me : null, kids: legacy ? legacy.kids || [] : [] };
 
   async function saveMe(name, label) {
-    await TN.put({ id: me(), kind: 'member', name, label });
+    await TN.put({ id: me(), kind: 'member', name, label, ...(S.me && S.me.home ? { home: homeStyle(S.me.home) } : {}) });
   }
   async function saveKids(list) {
     const keep = new Set(list.map((k) => k.id));
@@ -538,6 +538,132 @@
   // canvas alone. iPhone never repaints. So the colors come out exactly as drawn on both.
   // Each piece is drawn once into its own small canvas; everything that moves (clouds, tree, flowers,
   // grass, swings, smoke, sunrise) is moved by CSS on those canvases, which the phone does cheaply.
+  /* ================= Each parent's home: their own style ================= */
+  // Kept in that parent's own member record (encrypted, synced), so both phones draw it the same way.
+  // Only values from these lists are ever drawn: the other phone's record never reaches the drawing raw.
+  const HOME_WALLS = [['brick', 'Brick', '#B4604B'], ['siding', 'Siding', '#E8DCC8'], ['stone', 'Stone', '#B9B2A7'], ['painted', 'Painted', '#9FB7C9']];
+  const HOME_ROOFS = [['Slate', '#5F6676'], ['Charcoal', '#3E3A44'], ['Clay', '#B5654A'], ['Forest', '#4F7A5A'], ['Plum', '#6E5585']];
+  const HOME_SHUTTERS = [['None', ''], ['Slate', '#5F6676'], ['White', '#FFFFFF'], ['Sage', '#8DB59A'], ['Navy', '#34507A']];
+  const HOME_FLOWERS = [['Mixed', 'mixed'], ['Pink', '#F7A8C4'], ['Sunny', '#FFD36B'], ['Lilac', '#C8B6FF'], ['Red', '#E0464E'], ['White', '#FFFFFF']];
+  const HOME_FENCES = [['picket', 'White picket'], ['hedge', 'Hedge'], ['rail', 'Wood rail'], ['none', 'No fence']];
+  const HOME_EXTRAS = [['dog', 'Dog'], ['cat', 'Cat'], ['porch', 'Porch light'], ['wreath', 'Wreath'], ['bench', 'Bench'], ['flag', 'Flag']];
+  const HOME_SEASONS = [['auto', 'Follow the calendar'], ['spring', 'Spring'], ['fall', 'Fall'], ['winter', 'Winter'], ['holidays', 'Holidays'], ['none', 'None']];
+  const HOME_DEFAULT = { walls: 'brick', roof: '#5F6676', shutters: '#5F6676', flowers: 'mixed', fence: 'picket', mailbox: false,
+    dog: false, cat: false, porch: false, wreath: false, bench: false, flag: false, season: 'auto' };
+  function homeStyle(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {}, s = { ...HOME_DEFAULT };
+    const pick = (k, list, at) => { if (list.some((o) => o[at] === r[k])) s[k] = r[k]; };
+    pick('walls', HOME_WALLS, 0); pick('roof', HOME_ROOFS, 1); pick('shutters', HOME_SHUTTERS, 1);
+    pick('flowers', HOME_FLOWERS, 1); pick('fence', HOME_FENCES, 0); pick('season', HOME_SEASONS, 0);
+    for (const k of ['mailbox', ...HOME_EXTRAS.map((e) => e[0])]) s[k] = r[k] === true;
+    return s;
+  }
+  // "Follow the calendar": December is the holidays, then winter, spring, a plain summer, fall.
+  function homeSeason(s) {
+    if (s !== 'auto') return s;
+    const m = new Date().getMonth() + 1;
+    return m === 12 ? 'holidays' : m <= 2 ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'none' : 'fall';
+  }
+  const HOME_COLS = ['#F7A8C4', '#FFE08A', '#C8B6FF'];
+  const homeFlower = (st, k) => (st.flowers === 'mixed' ? HOME_COLS[k % 3] : st.flowers);
+  // One home and its yard, drawn in world units. X: the house's left edge; lft: the door is on the left.
+  // Returns the layers so the world can put the tree, swings and the kids' flowers between them.
+  function homeArt(h, X, lft, i) {
+    const st = homeStyle(h.home), season = homeSeason(st.season), snowy = season === 'winter' || season === 'holidays';
+    const R = st.roof, wall = (HOME_WALLS.find((w) => w[0] === st.walls) || HOME_WALLS[0])[2];
+    const dc = lft ? 19 : 65, wx = lft ? 46 : 22;
+    const tex = (x0, x1, y0, y1) => {
+      const d = [];
+      if (st.walls === 'brick') {
+        let y = y0, row = 0;
+        while (y < y1 - 0.1) {
+          d.push(`M${x0} ${y.toFixed(1)}H${x1}`);
+          for (let x = x0 + (row % 2 ? 4 : 0) + 8; x < x1; x += 8) d.push(`M${x} ${y.toFixed(1)}V${Math.min(y + 4.2, y1).toFixed(1)}`);
+          y += 4.2; row++;
+        }
+        return `<path d="${d.join('')}" stroke="#D99A84" stroke-width=".6" opacity=".75"/>`;
+      }
+      if (st.walls === 'siding') {
+        for (let y = y0 + 3; y < y1; y += 4) d.push(`M${x0} ${y}H${x1}`);
+        return `<path d="${d.join('')}" stroke="#000" stroke-opacity=".13" stroke-width=".7"/>`;
+      }
+      if (st.walls === 'stone') {
+        const ws = [8, 10, 9, 11, 8, 10, 9];
+        let y = y0 + 1, row = 0, n = 0;
+        while (y < y1 - 3) {
+          let x = x0 + (row % 2 ? 5 : 0);
+          while (x < x1 - 2) { const w = ws[n++ % ws.length]; d.push(`<rect x="${(x + 0.6).toFixed(1)}" y="${(y + 0.6).toFixed(1)}" width="${(Math.min(w, x1 - x) - 1.2).toFixed(1)}" height="5.3" rx="2"/>`); x += w; }
+          y += 6.5; row++;
+        }
+        return `<g fill="none" stroke="#7E776E" stroke-width=".6" opacity=".8">${d.join('')}</g>`;
+      }
+      return '';
+    };
+    const mx = (x) => (lft ? x : 84 - x);          // mirror for the right-hand house (its door is on the right)
+    let house = `<g transform="translate(${X} 296) scale(1.5)">
+        <rect x="64" y="8" width="8" height="20" rx="1.5" fill="#9A5644"/><rect x="62.5" y="7" width="11" height="3" rx="1" fill="#7C4335"/>
+        <rect x="6" y="56" width="72" height="48" rx="1" fill="${wall}"/>${tex(6, 78, 56, 99)}
+        <rect x="6" y="99" width="72" height="5" fill="#8C7A72"/>
+        <path d="M-2 59L3 56L7 32L16 20L68 20L77 32L81 56L86 59Z" fill="${R}"/>
+        <path d="M7 32H77" stroke="#fff" stroke-width="1.4" opacity=".55"/>
+        <path d="M-2 59L3 56H81L86 59" fill="none" stroke="#fff" stroke-width="1.6" opacity=".8"/>
+        ${snowy ? '<path d="M16 20L68 20L77 32L74 34Q60 30 50 33Q38 29 26 33Q16 30 9 34L7 32Z" fill="#FFFFFF"/><path d="M3 56L81 56L82 58Q60 55 42 58Q22 55 2 58Z" fill="#FFFFFF"/>' : ''}
+        <rect x="33" y="31" width="18" height="21" rx="1" fill="${wall}"/>${tex(33, 51, 33, 52)}
+        <path d="M30.5 32.5L42 23L53.5 32.5Z" fill="${R}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
+        ${snowy ? '<path d="M33 30.4L42 23L51 30.4L48 30Q42 27.6 36 30Z" fill="#FFFFFF"/>' : ''}
+        <circle cx="42" cy="40" r="6.5" fill="#3A3152" stroke="#fff" stroke-width="2"/>
+        ${st.shutters ? `<rect x="${wx - 4}" y="66" width="3.5" height="17" rx=".8" fill="${st.shutters}"/><rect x="${wx + 16.5}" y="66" width="3.5" height="17" rx=".8" fill="${st.shutters}"/>` : ''}
+        <rect x="${wx}" y="66" width="16" height="17" rx="1.2" fill="#DCEBF5" stroke="#fff" stroke-width="1.8"/><path d="M${wx + 8} 66V83M${wx} 74.5H${wx + 16}" stroke="#fff" stroke-width="1.2"/>
+        <rect x="${wx - 1.5}" y="83" width="19" height="2.2" rx=".6" fill="#fff"/>
+        <path d="M${dc - 11} 68L${dc} 61.5L${dc + 11} 68Z" fill="${R}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
+        <path d="M${dc - 9} 68V103M${dc + 9} 68V103" stroke="#fff" stroke-width="1.6"/>
+        <rect x="${dc - 6}" y="71" width="12" height="32" rx="1.5" fill="${h.color}" stroke="#fff" stroke-width="1"/>
+        <rect x="${dc - 4}" y="74" width="8" height="7" rx="1" fill="#fff" opacity=".25"/>
+        <circle cx="${lft ? dc + 3.5 : dc - 3.5}" cy="88" r="1.1" fill="#fff"/>
+        <rect x="${dc - 11}" y="102.5" width="22" height="3" rx="1" fill="#E2D8C8"/>`;
+    if (st.cat) { const c = wx + (lft ? 11 : 5), f = lft ? 1 : -1;
+      house += `<g fill="#5A4E63"><ellipse cx="${c}" cy="81" rx="3.6" ry="2.4"/><circle cx="${c + 3 * f}" cy="78.6" r="1.9"/><path d="M${c + 1.8 * f} 77.2L${c + 2.2 * f} 75.8L${c + 3 * f} 77M${c + 3.6 * f} 77L${c + 4.4 * f} 75.8L${c + 4.6 * f} 77.4"/></g><path d="M${c - 3.4 * f} 81Q${c - 5.4 * f} 79 ${c - 4.6 * f} 76.6" stroke="#5A4E63" stroke-width="1" fill="none" stroke-linecap="round"/>`; }
+    if (st.wreath || season === 'holidays') house += `<circle cx="${dc}" cy="80" r="3.6" fill="none" stroke="#3F8F4E" stroke-width="2.2"/><path d="M${dc - 1.4} 83.2L${dc} 82L${dc + 1.4} 83.2L${dc + 0.6} 85L${dc} 83.6L${dc - 0.6} 85Z" fill="#E0464E"/>`;
+    if (st.porch || season === 'holidays') { const px = lft ? dc + 13 : dc - 13;
+      house += `<circle cx="${px}" cy="76" r="7" fill="url(#gGlow)"/><rect x="${px - 1.4}" y="73.6" width="2.8" height="4" rx=".8" fill="#FFE49A" stroke="#5F6676" stroke-width=".6"/>`; }
+    if (st.flag) house += `<path d="M${mx(74)} 62L${mx(82)} 56" stroke="#8C7A72" stroke-width=".9"/><path d="M${mx(82)} 56L${mx(88)} 59L${mx(84.4)} 62.6L${mx(78.6)} 60Z" fill="${h.color}"/>`;
+    if (season === 'fall') house += `<ellipse cx="${dc - 14}" cy="101" rx="4.2" ry="3.3" fill="#F08A2B"/><path d="M${dc - 14} 97.8V101" stroke="#C9661A" stroke-width=".6"/><rect x="${dc - 14.6}" y="96.4" width="1.2" height="2" rx=".5" fill="#5E8A3A"/><ellipse cx="${dc + 14}" cy="102" rx="3" ry="2.4" fill="#F7A23B"/><rect x="${dc + 13.5}" y="99" width="1" height="1.6" rx=".5" fill="#5E8A3A"/>`;
+    if (season === 'holidays') house += `<path d="M0 57.5Q21 60 42 57.5T84 57.5" stroke="#3A3152" stroke-width=".4" fill="none"/>` +
+      Array.from({ length: 18 }, (_, k) => `<circle cx="${k * 5}" cy="${57.5 + (k % 2 ? 1.4 : 0)}" r="1.5" fill="${['#FF5F7E', '#FFD36B', '#5FD0FF', '#7EE08A'][k % 4]}"/>`).join('');
+    house += '</g>';
+    // the lawn
+    const x0 = X - 10, lawnFill = snowy ? '#EEF4F8' : season === 'fall' ? '#C9D79A' : '#A4D996', stripe = snowy ? '#FFFFFF' : season === 'fall' ? '#D8E2AE' : '#B9E4AC';
+    let lawn = `<clipPath id="lawn${i}"><rect x="${x0}" y="446" width="146" height="50" rx="14"/></clipPath>
+        <rect x="${x0}" y="446" width="146" height="50" rx="14" fill="${lawnFill}"/><g clip-path="url(#lawn${i})">${Array.from({ length: 7 }, (_, k) => `<rect x="${x0 + k * 24}" y="440" width="12" height="60" fill="${stripe}" opacity=".55"/>`).join('')}</g>`;
+    if (season === 'fall') lawn += [[14, 470, 20, '#E8833A'], [44, 488, -30, '#C9432F'], [96, 476, 40, '#F2A93B'], [126, 486, -15, '#C9432F'], [70, 492, 60, '#E8833A']]
+      .map(([dx, y, r, c]) => `<ellipse cx="${x0 + dx}" cy="${y}" rx="3" ry="1.5" transform="rotate(${r} ${x0 + dx} ${y})" fill="${c}"/>`).join('');
+    // the front: path stones, bushes, fence, mailbox, the dog and bench
+    const gate = X + (lft ? 28.5 : 97.5), bushes = lft ? [X + 54, X + 70, X + 86, X + 102] : [X + 24, X + 40, X + 56, X + 72];
+    let front = [461, 470, 479].map((y) => `<ellipse cx="${gate}" cy="${y}" rx="5.5" ry="2.3" fill="#EDE6D8"/>`).join('');
+    front += bushes.map((bx) => `<circle cx="${bx}" cy="451" r="8" fill="#58A86E"/><circle cx="${bx - 2.5}" cy="448" r="3.5" fill="#73BE86"/>` +
+      (snowy ? `<path d="M${bx - 7} 447Q${bx} 440 ${bx + 7} 447Q${bx} 444.5 ${bx - 7} 447Z" fill="#FFFFFF"/>` : '') +
+      (season === 'spring' ? `<circle cx="${bx - 4}" cy="453" r="1.3" fill="#FF9EC7"/><circle cx="${bx + 5}" cy="451" r="1.3" fill="#FFFFFF"/><circle cx="${bx}" cy="456" r="1.2" fill="#FF9EC7"/>` : '')).join('');
+    const a = gate - 9 - x0, b = x0 + 146 - gate - 8;
+    if (st.fence === 'picket') {
+      const pk = [];
+      for (let x = x0 + 2; x <= x0 + 141; x += 7) if (!(x >= gate - 9 && x <= gate + 6)) pk.push(`<path d="M${x} 498V485l1.7 -3l1.7 3V498Z"/>`);
+      front += `<g fill="#fff"><rect x="${x0}" y="487" width="${a}" height="2" rx="1"/><rect x="${x0}" y="493" width="${a}" height="2" rx="1"/><rect x="${gate + 8}" y="487" width="${b}" height="2" rx="1"/><rect x="${gate + 8}" y="493" width="${b}" height="2" rx="1"/>${pk.join('')}</g>`;
+    } else if (st.fence === 'hedge') {
+      front += `<g fill="#4E9A62"><rect x="${x0}" y="485" width="${a}" height="12" rx="6"/><rect x="${gate + 8}" y="485" width="${b}" height="12" rx="6"/></g>` +
+        (snowy ? `<g fill="#FFFFFF"><rect x="${x0 + 2}" y="484" width="${a - 4}" height="3" rx="1.5"/><rect x="${gate + 10}" y="484" width="${b - 4}" height="3" rx="1.5"/></g>` : '');
+    } else if (st.fence === 'rail') {
+      const posts = [];
+      for (const [s0, w] of [[x0, a], [gate + 8, b]]) for (let k = 0; k <= 3; k++) posts.push(`<rect x="${(s0 + 1 + (w - 4) * k / 3).toFixed(1)}" y="483" width="2.6" height="15" rx=".8"/>`);
+      front += `<g fill="#9B6B47"><rect x="${x0}" y="487" width="${a}" height="2.2" rx="1"/><rect x="${x0}" y="493" width="${a}" height="2.2" rx="1"/><rect x="${gate + 8}" y="487" width="${b}" height="2.2" rx="1"/><rect x="${gate + 8}" y="493" width="${b}" height="2.2" rx="1"/>${posts.join('')}</g>`;
+    }
+    if (st.mailbox) { const m = gate + (lft ? 13 : -13);
+      front += `<rect x="${m - 0.8}" y="488" width="1.6" height="13" fill="#8C6A4F"/><path d="M${m - 5} 484h10v5h-10z" fill="#5F6676"/><path d="M${m - 5} 484a5 3.4 0 0 1 10 0" fill="#5F6676"/><rect x="${m + (lft ? 4 : -5)}" y="481" width="1.2" height="4.4" fill="#E0464E"/>`; }
+    if (st.bench) { const c = lft ? X + 6 : X + 120;
+      front += `<g transform="translate(${c} 481) scale(.42)"><rect x="-22" y="-10" width="44" height="5" rx="2" fill="#9B6B47"/><rect x="-22" y="-20" width="44" height="4" rx="2" fill="#9B6B47"/><rect x="-18" y="-5" width="3" height="10" fill="#7A5236"/><rect x="15" y="-5" width="3" height="10" fill="#7A5236"/></g>`; }
+    if (st.dog) { const c = lft ? X + 116 : X + 10, f = lft ? -1 : 1;
+      front += `<g transform="translate(${c} 481) scale(${0.5 * f} .5)"><path d="M-11 -10q-6 -6 -4 -12" stroke="#B07A4A" stroke-width="2.6" fill="none" stroke-linecap="round"/><ellipse cx="0" cy="-7" rx="12" ry="7" fill="#C48A55"/><circle cx="14" cy="-15" r="6.5" fill="#C48A55"/><ellipse cx="11" cy="-19" rx="2.4" ry="4" fill="#8F5E36"/><circle cx="19" cy="-14" r="1.4" fill="#2B2238"/><circle cx="16" cy="-16.5" r=".9" fill="#2B2238"/><rect x="-8" y="-3" width="3" height="7" rx="1.4" fill="#B07A4A"/><rect x="4" y="-3" width="3" height="7" rx="1.4" fill="#B07A4A"/></g>`; }
+    return { house, lawn, front, st, gate, bushes };
+  }
   const TEST_DOM = /jsdom/i.test(navigator.userAgent);
   function worldParts(fam, o = {}) {
     const E = o.E || 0, eve = !!o.eve;
@@ -592,53 +718,8 @@
     for (const [x, y, k, dur, d] of [[262, cy + 26, 1, 70, -10], [344, cy - 22, 0.8, 84, -50], [330, cy + 50, 0.62, 64, -30]]) cloud(x, y, k, 'near', dur, d);
     for (const [y, k, dur, d] of [[eve ? 200 : 132, 0.7, 58, -8], [eve ? 150 : 196, 0.55, 74, -40], [eve ? 110 : 100, 0.45, 90, -66], [eve ? 280 : 236, 0.5, 66, -24]]) cloud(236, y, k, 'stray', dur, d);
     // --- the ground: hills, trunk, lawns, houses, yards, swing set frame, path: one still picture
-    const bricks = (x0, x1, y0, y1) => {
-      const d = []; let y = y0, row = 0;
-      while (y < y1 - 0.1) {
-        d.push(`M${x0} ${y.toFixed(1)}H${x1}`);
-        for (let x = x0 + (row % 2 ? 4 : 0) + 8; x < x1; x += 8) d.push(`M${x} ${y.toFixed(1)}V${Math.min(y + 4.2, y1).toFixed(1)}`);
-        y += 4.2; row++;
-      }
-      return `<path d="${d.join('')}" stroke="#D99A84" stroke-width=".6" opacity=".75"/>`;
-    };
-    const house = (h, X, lft) => {
-      const dc = lft ? 19 : 65, wx = lft ? 46 : 22;
-      return `<g transform="translate(${X} 296) scale(1.5)">
-        <rect x="64" y="8" width="8" height="20" rx="1.5" fill="#9A5644"/><rect x="62.5" y="7" width="11" height="3" rx="1" fill="#7C4335"/>
-        <rect x="6" y="56" width="72" height="48" rx="1" fill="#B4604B"/>${bricks(6, 78, 56, 99)}
-        <rect x="6" y="99" width="72" height="5" fill="#8C7A72"/>
-        <path d="M-2 59L3 56L7 32L16 20L68 20L77 32L81 56L86 59Z" fill="${R}"/>
-        <path d="M7 32H77" stroke="#fff" stroke-width="1.4" opacity=".55"/>
-        <path d="M-2 59L3 56H81L86 59" fill="none" stroke="#fff" stroke-width="1.6" opacity=".8"/>
-        <rect x="33" y="31" width="18" height="21" rx="1" fill="#A85743"/>${bricks(33, 51, 33, 52)}
-        <path d="M30.5 32.5L42 23L53.5 32.5Z" fill="${R}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
-        <circle cx="42" cy="40" r="6.5" fill="#3A3152" stroke="#fff" stroke-width="2"/>
-        <rect x="${wx - 4}" y="66" width="3.5" height="17" rx=".8" fill="${R}"/><rect x="${wx + 16.5}" y="66" width="3.5" height="17" rx=".8" fill="${R}"/>
-        <rect x="${wx}" y="66" width="16" height="17" rx="1.2" fill="#DCEBF5" stroke="#fff" stroke-width="1.8"/><path d="M${wx + 8} 66V83M${wx} 74.5H${wx + 16}" stroke="#fff" stroke-width="1.2"/>
-        <rect x="${wx - 1.5}" y="83" width="19" height="2.2" rx=".6" fill="#fff"/>
-        <path d="M${dc - 11} 68L${dc} 61.5L${dc + 11} 68Z" fill="${R}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
-        <path d="M${dc - 9} 68V103M${dc + 9} 68V103" stroke="#fff" stroke-width="1.6"/>
-        <rect x="${dc - 6}" y="71" width="12" height="32" rx="1.5" fill="${h.color}" stroke="#fff" stroke-width="1"/>
-        <rect x="${dc - 4}" y="74" width="8" height="7" rx="1" fill="#fff" opacity=".25"/>
-        <circle cx="${lft ? dc + 3.5 : dc - 3.5}" cy="88" r="1.1" fill="#fff"/>
-        <rect x="${dc - 11}" y="102.5" width="22" height="3" rx="1" fill="#E2D8C8"/></g>`;
-    };
-    const lawn = (X, i) => {
-      const x0 = X - 10;
-      return `<clipPath id="lawn${i}"><rect x="${x0}" y="446" width="146" height="50" rx="14"/></clipPath>
-        <rect x="${x0}" y="446" width="146" height="50" rx="14" fill="#A4D996"/><g clip-path="url(#lawn${i})">${Array.from({ length: 7 }, (_, k) => `<rect x="${x0 + k * 24}" y="440" width="12" height="60" fill="#B9E4AC" opacity=".55"/>`).join('')}</g>`;
-    };
-    const gateOf = (i) => xs[i] + (left(i) ? 28.5 : 97.5);
-    const bushesOf = (i) => { const X = xs[i]; return left(i) ? [X + 54, X + 70, X + 86, X + 102] : [X + 24, X + 40, X + 56, X + 72]; };
-    const front = (X, i) => {
-      const x0 = X - 10, gate = gateOf(i);
-      let s = [461, 470, 479].map((y) => `<ellipse cx="${gate}" cy="${y}" rx="5.5" ry="2.3" fill="#EDE6D8"/>`).join('');
-      s += bushesOf(i).map((bx) => `<circle cx="${bx}" cy="451" r="8" fill="#58A86E"/><circle cx="${bx - 2.5}" cy="448" r="3.5" fill="#73BE86"/>`).join('');
-      const pk = [];
-      for (let x = x0 + 2; x <= x0 + 141; x += 7) if (!(x >= gate - 9 && x <= gate + 6)) pk.push(`<path d="M${x} 498V485l1.7 -3l1.7 3V498Z"/>`);
-      s += `<g fill="#fff"><rect x="${x0}" y="487" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${x0}" y="493" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${gate + 8}" y="487" width="${x0 + 146 - gate - 8}" height="2" rx="1"/><rect x="${gate + 8}" y="493" width="${x0 + 146 - gate - 8}" height="2" rx="1"/>${pk.join('')}</g>`;
-      return s;
-    };
+    const arts = homes.map((h, i) => homeArt(h, xs[i], left(i), i));
+    const gateOf = (i) => arts[i].gate, bushesOf = (i) => arts[i].bushes;
     const tx = n === 1 ? 134 : 0, px = n === 1 ? -140 : 0;
     const gates = xs.map((_, i) => gateOf(i));
     const path = n === 2 ? `<path d="M${gates[0]} 504C26 590 70 680 150 672C230 664 170 590 240 586C310 582 372 600 ${gates[1]} 504" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>`
@@ -650,9 +731,9 @@
       <path d="M-400 404L0 404C80 372 150 380 200 396C260 414 320 384 390 392L790 392L790 1000L-400 1000Z" fill="#CDEBC8"/>
       <path d="M-400 440L0 440C90 420 190 432 260 446C320 456 360 440 390 444L790 444L790 1000L-400 1000Z" fill="#B7DFB0"/>
       <path transform="translate(${tx} 0)" d="M190 458L193 418L199 418L202 458Z" fill="#8C6A4F"/>
-      ${homes.map((h, i) => lawn(xs[i], i)).join('')}
-      ${homes.map((h, i) => house(h, xs[i], left(i))).join('')}
-      ${homes.map((h, i) => front(xs[i], i)).join('')}
+      ${arts.map((t) => t.lawn).join('')}
+      ${arts.map((t) => t.house).join('')}
+      ${arts.map((t) => t.front).join('')}
       <g transform="translate(${px} 0)"><ellipse cx="196" cy="511" rx="34" ry="6" fill="#CDB98E" opacity=".8"/>
       <g stroke="#9B6B47" stroke-width="3.4" stroke-linecap="round" fill="none"><path d="M164 469L156 510M164 469L172 510M228 469L220 510M228 469L236 510"/><path d="M162 469H230" stroke-width="4"/></g></g>
       ${path}` });
@@ -673,16 +754,16 @@
         svg: `<path d="M${x - 4} 470V498M${x + 4} 470V498" stroke="#5E6B7A" stroke-width="1.2"/><rect x="${x - 6.5}" y="497" width="13" height="3.2" rx="1.4" fill="${seat}"/>` });
     }
     // --- flowers pop open at sunrise, then bend in the wind
-    const cols = ['#F7A8C4', '#FFE08A', '#C8B6FF'];
     homes.forEach((h, i) => {
+      const st = arts[i].st;
       bushesOf(i).forEach((bx, k) => add({ box: [bx - 5.5, 444.5, 11, 11], cls: 'flower', style: `transition-delay:${(2.2 + k * 0.15).toFixed(2)}s`,
-        svg: `<circle cx="${bx + 3}" cy="447" r="2.2" fill="${cols[k % 3]}"/><circle cx="${bx - 3}" cy="453" r="2" fill="${cols[(k + 1) % 3]}"/>` }));
+        svg: `<circle cx="${bx + 3}" cy="447" r="2.2" fill="${homeFlower(st, k)}"/><circle cx="${bx - 3}" cy="453" r="2" fill="${homeFlower(st, k + 1)}"/>` }));
       const x0 = xs[i] - 10, gate = gateOf(i);
       for (let k = 0; k < 6; k++) {
         const fx = x0 + 12 + k * 22 + (k >= 2 ? 8 : 0);
         if (Math.abs(fx - gate) < 10) continue;
         add({ box: [fx - 6, 465, 12, 20], outer: 'flower', outerStyle: `transition-delay:${(2.4 + k * 0.12).toFixed(2)}s`, cls: 'stem', style: `animation-delay:${dl(W(fx))}`,
-          svg: `<path d="M${fx} 484q1.5 -6 0 -12" stroke="#5E9F5A" stroke-width="1.8" fill="none"/><path d="M${fx} 479q4 -1 5 -4" stroke="#5E9F5A" stroke-width="1.5" fill="none"/><circle cx="${fx}" cy="470" r="4.6" fill="${cols[k % 3]}"/><circle cx="${fx}" cy="470" r="1.7" fill="#FFF6CF"/>` });
+          svg: `<path d="M${fx} 484q1.5 -6 0 -12" stroke="#5E9F5A" stroke-width="1.8" fill="none"/><path d="M${fx} 479q4 -1 5 -4" stroke="#5E9F5A" stroke-width="1.5" fill="none"/><circle cx="${fx}" cy="470" r="4.6" fill="${homeFlower(st, k)}"/><circle cx="${fx}" cy="470" r="1.7" fill="#FFF6CF"/>` });
       }
     });
     [[40, 600, '#F7A8C4'], [120, 640, '#FFE08A'], [250, 610, '#C8B6FF'], [350, 650, '#F7A8C4'], [90, 720, '#C8B6FF'], [300, 740, '#FFE08A']].forEach(([x, y, c], k) =>
@@ -797,7 +878,7 @@
     if (!members.length) return null;
     const ids = members.map((m) => m.id);
     return {
-      homes: members.map((m) => ({ id: m.id, color: memberColor(m),
+      homes: members.map((m) => ({ id: m.id, color: memberColor(m), home: m.home ? homeStyle(m.home) : null,
         lit: S.kids.some((k) => (ids.includes(k.parent) ? k.parent === m.id : true)) }))
     };
   }
@@ -1481,6 +1562,94 @@
     svg.innerHTML = `<path d="${d.join(' ')}"/>` + (solo.length ? `<path class="solo" d="${solo.join(' ')}"/>` : '');
   }
   addEventListener('resize', () => { layoutStage(); if (current === 'home') { fitHome(); placeSplitbar(); drawTreeLines('#home'); } if (current === 'tree') drawTreeLines('#treeedit'); });
+
+
+  /* ================= Your home: style your own house ================= */
+  let hsDraft = null, hsTab = 'house', hsToken = 0;
+  function openHomeStyle() {
+    hsDraft = homeStyle(S.me && S.me.home); hsTab = 'house';
+    history.pushState({ v: 'homestyle' }, '');
+    render('homestyle', 'fwd');
+  }
+  function drawHomeStyle() {
+    if (!hsDraft) hsDraft = homeStyle(S.me && S.me.home);
+    const other = S.members.find((m) => m.id !== me());
+    $('#hs-sub').textContent = other ? `${other.name} sees it too, and you see theirs.` : 'Your co-parent will see it too.';
+    const TABS = [['house', 'House'], ['yard', 'Yard'], ['extras', 'Extras'], ['season', 'Seasons']];
+    $('#hs-tabs').innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-hs-tab="${k}" aria-selected="${hsTab === k}">${l}</button>`).join('');
+    const d = hsDraft;
+    const chip = (label, on, attr, color) => `<button type="button" class="hs-chip" ${attr} aria-pressed="${on}">${color !== undefined ? `<i style="${color ? `background:${color}` : 'background:transparent;border-style:dashed'}"></i>` : ''}${esc(label)}</button>`;
+    const set = (k, v) => `data-hs-set="${k}" data-hs-val="${esc(v)}"`;
+    const group = (title, chips) => `<div class="hs-group"><b>${esc(title)}</b><div>${chips.join('')}</div></div>`;
+    const G = {
+      house: [group('Walls', HOME_WALLS.map(([k, l, c]) => chip(l, d.walls === k, set('walls', k), c))),
+        group('Roof', HOME_ROOFS.map(([l, c]) => chip(l, d.roof === c, set('roof', c), c))),
+        group('Shutters', HOME_SHUTTERS.map(([l, c]) => chip(l, d.shutters === c, set('shutters', c), c)))],
+      yard: [group('Flowers', HOME_FLOWERS.map(([l, c]) => chip(l, d.flowers === c, set('flowers', c), c === 'mixed' ? 'conic-gradient(#F7A8C4 0 33%,#FFE08A 0 66%,#C8B6FF 0)' : c))),
+        group('Fence', HOME_FENCES.map(([k, l]) => chip(l, d.fence === k, set('fence', k)))),
+        group('By the gate', [chip('Mailbox', d.mailbox, 'data-hs-flip="mailbox"')])],
+      extras: [group('Pets', HOME_EXTRAS.slice(0, 2).map(([k, l]) => chip(l, d[k], `data-hs-flip="${k}"`))),
+        group('Touches', HOME_EXTRAS.slice(2).map(([k, l]) => chip(l, d[k], `data-hs-flip="${k}"`)))],
+      season: [group('Decorations', HOME_SEASONS.map(([k, l]) => chip(l, d.season === k, set('season', k))))]
+    };
+    $('#hs-opts').innerHTML = G[hsTab].join('');
+    paintHomePreview();
+  }
+  // The preview: your house alone, drawn into a canvas the same way the world draws it.
+  function paintHomePreview() {
+    const cv = $('#hs-canvas');
+    if (!cv || TEST_DOM) return;
+    const token = ++hsToken, X = 120;
+    const h = { color: S.me ? memberColor(S.me) : TURQ, home: hsDraft };
+    const art = homeArt(h, X, true, 0), st = art.st, season = homeSeason(st.season);
+    const snowy = season === 'winter' || season === 'holidays';
+    const sky = snowy ? ['#A9C8E2', '#E9F1F8'] : season === 'fall' ? ['#F2C79A', '#FBE7CF'] : ['#8FD3EE', '#E6F6FB'];
+    const gr = snowy ? ['#F4F8FC', '#E6EEF6'] : season === 'fall' ? ['#DCE3AE', '#C9D79A'] : ['#CDEBC8', '#B7DFB0'];
+    const defs = `<linearGradient id="hsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
+      <radialGradient id="gGlow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".95"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>`;
+    let flowers = art.bushes.map((bx, k) => `<circle cx="${bx + 3}" cy="447" r="2.2" fill="${homeFlower(st, k)}"/><circle cx="${bx - 3}" cy="453" r="2" fill="${homeFlower(st, k + 1)}"/>`).join('');
+    for (let k = 0; k < 6; k++) {
+      const fx = X - 10 + 12 + k * 22 + (k >= 2 ? 8 : 0);
+      if (Math.abs(fx - art.gate) < 10) continue;
+      flowers += `<path d="M${fx} 484q1.5 -6 0 -12" stroke="#5E9F5A" stroke-width="1.8" fill="none"/><circle cx="${fx}" cy="470" r="4.6" fill="${homeFlower(st, k)}"/><circle cx="${fx}" cy="470" r="1.7" fill="#FFF6CF"/>`;
+    }
+    const svg = `<rect x="-400" y="0" width="1200" height="1000" fill="url(#hsSky)"/>${snowy ? '' : `<circle cx="${X + 176}" cy="326" r="14" fill="#FFD166"/>`}
+      <path d="M-400 404L0 404C80 372 150 380 200 396C260 414 320 384 390 392L790 392L790 1000L-400 1000Z" fill="${gr[0]}"/>
+      <path d="M-400 440L0 440C90 420 190 432 260 446C320 456 360 440 390 444L790 444L790 1000L-400 1000Z" fill="${gr[1]}"/>
+      ${art.lawn}${art.house}${art.front}${flowers}
+      <circle cx="${X + 63}" cy="356" r="25" fill="url(#gGlow)"/><circle cx="${X + 63}" cy="356" r="9.75" fill="#FFE49A" stroke="#fff" stroke-width="3"/>`;
+    const box = [X - 64, 300, 270, 214];
+    const w = cv.clientWidth || 340, k = (w / box[2]) * Math.min(3, window.devicePixelRatio || 1);
+    const next = document.createElement('canvas');
+    paint(next, { box, svg }, defs, k).then(() => {
+      if (token !== hsToken) return;
+      cv.width = next.width; cv.height = next.height;
+      cv.getContext('2d').drawImage(next, 0, 0);
+    });
+  }
+  $('#tree-home').addEventListener('click', () => openHomeStyle());
+  $('#hs-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hs-tab]');
+    if (b) { hsTab = b.dataset.hsTab; drawHomeStyle(); }
+  });
+  $('#hs-opts').addEventListener('click', (e) => {
+    const s = e.target.closest('[data-hs-set]'), f = e.target.closest('[data-hs-flip]');
+    if (s) hsDraft = homeStyle({ ...hsDraft, [s.dataset.hsSet]: s.dataset.hsVal });
+    else if (f) hsDraft = homeStyle({ ...hsDraft, [f.dataset.hsFlip]: !hsDraft[f.dataset.hsFlip] });
+    else return;
+    buzz(8);
+    const sc = $('#v-homestyle .scroller'), top = sc.scrollTop;
+    drawHomeStyle();
+    sc.scrollTop = top;
+  });
+  $('#hs-save').addEventListener('click', async () => {
+    if (!S.me) { toast("Couldn't save right now. Try again in a moment."); return; }
+    const { _at, ...rec } = S.me;
+    await TN.put({ ...rec, id: me(), kind: 'member', home: homeStyle(hsDraft) });
+    hsDraft = null;
+    toast('Your home is saved');
+    history.back();
+  });
 
   /* ================= Edit family tree ================= */
   function openTreeEdit() {
@@ -2380,6 +2549,7 @@
     list() { drawList(); },
     soon() { drawSoon(); },
     tree() { drawTreeEdit(); },
+    homestyle() { drawHomeStyle(); },
     kid() { drawKid(); },
     settings() {
       const my = S.me || { name: '', label: '' };

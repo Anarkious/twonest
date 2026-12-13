@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="styles.css?v=51">
 </head>
 <body>
 <div id="app">
@@ -250,6 +250,24 @@
   </header>
   <p class="treehint">Tap anyone to change their details.</p>
   <div id="treeedit" class="treeedit"></div>
+  <footer class="foot"><button id="tree-home" class="homecta" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/></svg><span>Customize your home</span></button></footer>
+</section>
+
+<!-- ============ Your home (style your own house) ============ -->
+<section id="v-homestyle" class="view" hidden>
+  <header class="bar">
+    <button class="icon back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 class="bartitle">Your home</h1>
+    <span class="icon" aria-hidden="true"></span>
+  </header>
+  <p id="hs-sub" class="treehint"></p>
+  <div class="hs-preview"><canvas id="hs-canvas" width="270" height="214" aria-label="Your home"></canvas></div>
+  <div id="hs-tabs" class="hs-tabs" role="tablist"></div>
+  <div class="scroller">
+    <div id="hs-opts" class="hs-opts"></div>
+    <p class="hs-note">Your door stays your color, and the round window still lights up when the kids are with you.</p>
+  </div>
+  <footer class="foot"><button id="hs-save" class="primary" type="button">Save my home</button></footer>
 </section>
 
 <!-- ============ One child (locked, tabs) ============ -->
@@ -394,7 +412,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="sync.js?v=50"></script>
-<script src="app.js?v=50"></script>
+<script src="sync.js?v=51"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>
