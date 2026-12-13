@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '46';
+  const APP_VERSION = '47';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -716,7 +716,10 @@
   // world point -> pixel in a box (the family page's framing): homes at the bottom, sky above
   function hwMap(w, h) {
     const s = Math.min(w / HW_VB[2], h / HW_VB[3]);
-    const ox = (w - HW_VB[2] * s) / 2 - HW_VB[0] * s, oy = h - HW_VB[3] * s - HW_VB[1] * s;
+    // spare height: a little more sky (enough to sit behind the title), the rest shows more of the
+    // yard, path and meadow below, so a full-screen family chart isn't mostly sky
+    const spare = Math.max(0, h - HW_VB[3] * s), sky = Math.min(spare, 150);
+    const ox = (w - HW_VB[2] * s) / 2 - HW_VB[0] * s, oy = sky - HW_VB[1] * s;
     return { s, at: (x, y) => [ox + x * s, oy + y * s] };
   }
   // The transform that moves the lock screen's framing (full screen, homes centre stage) to the family
