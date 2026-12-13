@@ -1,12 +1,12 @@
 // TwoNest service worker: keeps the app's own files on the phone so it opens instantly and offline.
 // When any app file changes, raise VERSION so phones fetch the new copies.
-const VERSION = 'twonest-v40';
+const VERSION = 'twonest-v41';
 const SHELL = [
   './',
   'index.html',
-  'styles.css?v=40',
-  'app.js?v=40',
-  'sync.js?v=40',
+  'styles.css?v=41',
+  'app.js?v=41',
+  'sync.js?v=41',
   'vendor/supabase-2.120.0.js',
   'manifest.webmanifest',
   'icons/icon-192.png',

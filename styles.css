@@ -771,7 +771,7 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 #v-unlock{clip-path:inset(0 0 0 0 round 0px)}
 #v-unlock.flying{transition:clip-path .95s cubic-bezier(.4,0,.2,1),opacity .35s ease}
 #v-unlock.flying .lw{transition:transform .95s cubic-bezier(.4,0,.2,1)}
-#homeworld{inset:auto;z-index:0;overflow:hidden;border-radius:30px;pointer-events:none;background:#B7DFB0}
+#homeworld{inset:auto;z-index:0;overflow:hidden;pointer-events:none;background:#B7DFB0}
 #homeworld svg{display:block;width:100%;height:100%;overflow:visible}
 #home{position:relative;z-index:1}
 .fam .tree.world{background:transparent;display:block;padding:0;overflow:visible}
@@ -805,3 +805,6 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 @keyframes hwFade{from{opacity:0}}
 @keyframes hwPop{from{opacity:0;transform:translateX(-50%) translateY(12px) scale(.6)}}
 @media (prefers-reduced-motion: reduce){#home.arrive *,#tabs.arrive{animation:none!important}}
+.fam .ktiles{position:relative}
+.fam .ktiles::before{content:"";position:absolute;left:-28px;right:-20px;top:-16px;height:60px;border-radius:28px 28px 0 0;background:var(--bg);z-index:-1;box-shadow:0 -6px 18px rgb(20 15 40/.12)}
+.fam.tree-gone .ktiles::before{box-shadow:none}

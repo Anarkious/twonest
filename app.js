@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '40';
+  const APP_VERSION = '41';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -688,7 +688,7 @@
   // world point -> pixel inside a box, for the family page's framing
   function hwMap(w, h) {
     const s = Math.min(w / HW_VB[2], h / HW_VB[3]);
-    const ox = (w - HW_VB[2] * s) / 2 - HW_VB[0] * s, oy = (h - HW_VB[3] * s) / 2 - HW_VB[1] * s;
+    const ox = (w - HW_VB[2] * s) / 2 - HW_VB[0] * s, oy = h - HW_VB[3] * s - HW_VB[1] * s;   // homes sit at the bottom, sky fills above
     return { s, at: (x, y) => [ox + x * s, oy + y * s] };
   }
   let worldClock = 0;
@@ -734,7 +734,7 @@
         $('#home').classList.add('arrive'); $('#tabs').classList.add('arrive');
         void v.offsetWidth;
         v.classList.add('flying');
-        v.style.clipPath = `inset(${R2.top - V.top}px ${V.right - R2.right}px ${V.bottom - R2.bottom}px ${R2.left - V.left}px round 30px)`;
+        v.style.clipPath = `inset(${R2.top - V.top}px ${V.right - R2.right}px ${V.bottom - R2.bottom}px ${R2.left - V.left}px round 0px)`;
         w.style.transform = `translate(${tx}px, ${ty}px) scale(${A})`;
         setTimeout(() => { v.style.opacity = '0'; }, 900);
         setTimeout(() => {
@@ -1257,19 +1257,22 @@
     tree.classList.toggle('compact', r.height < 330);
     if (!tree.classList.contains('world')) { hw.hidden = true; return; }
     drawHomeWorld();
+    // edge to edge: from the top of the screen, behind the title, down to where the cards begin
     const host = $('#v-home').getBoundingClientRect();
+    const h = Math.max(0, r.bottom - host.top + 18);
     hw.hidden = false;
-    hw.style.left = (r.left - host.left) + 'px'; hw.style.top = (r.top - host.top) + 'px';
-    hw.style.width = r.width + 'px'; hw.style.height = r.height + 'px';
+    hw.style.left = '0px'; hw.style.top = '0px'; hw.style.width = host.width + 'px'; hw.style.height = h + 'px';
     hw.style.opacity = $('#home').style.getPropertyValue('--to') || '1';
-    placeWorldNodes(tree, r);
+    placeWorldNodes(tree, r, { left: host.left, top: host.top, width: host.width, height: h });
   }
   // The houses are the parents: each label sits under its home's fence, and the house above it is the
   // button (send a heart). A kid with one parent stands in front of that home; shared kids by the swings.
-  function placeWorldNodes(tree, r) {
+  function placeWorldNodes(tree, r, box) {
     const fam = familyWorld();
-    if (!fam || !r.width) return;
-    const m = hwMap(r.width, r.height), n = fam.homes.length;
+    if (!fam || !r.width || !box.height) return;
+    const mm = hwMap(box.width, box.height), dx = box.left - r.left, dy = box.top - r.top;
+    const m = { s: mm.s, at: (x, y) => { const [a, b] = mm.at(x, y); return [a + dx, b + dy]; } };
+    const n = fam.homes.length;
     const xs = n === 1 ? [132] : n === 2 ? [14, 250] : fam.homes.map((_, i) => 14 + i * (236 / (n - 1)));
     const put = (el, x, y) => { const [a, b] = m.at(x, y); el.style.left = a.toFixed(1) + 'px'; el.style.top = b.toFixed(1) + 'px'; };
     for (const el of $$('.parents .pnode', tree)) {
