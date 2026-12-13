@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '44';
+  const APP_VERSION = '45';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -722,10 +722,12 @@
   // The transform that moves the lock screen's framing (full screen, homes centre stage) to the family
   // page's framing. Usually almost the same scale, so it reads as one calm glide upward.
   function worldFrame(boxH) {
-    const c = worldEl().getBoundingClientRect();
-    const s1 = Math.max(c.width / 390, c.height / 844);
-    const o1x = (c.width - 390 * s1) / 2, o1y = c.height - 844 * s1;
-    const m = hwMap(c.width, boxH), [o2x, o2y] = m.at(0, 0), A = m.s / s1;
+    // its layout size (offsetWidth/Height ignore the transform; measuring the moved world would compound)
+    const el = worldEl(), cw = el.offsetWidth, ch = el.offsetHeight;
+    if (!cw || !ch) return '';
+    const s1 = Math.max(cw / 390, ch / 844);
+    const o1x = (cw - 390 * s1) / 2, o1y = ch - 844 * s1;
+    const m = hwMap(cw, boxH), [o2x, o2y] = m.at(0, 0), A = m.s / s1;
     return `translate(${(o2x - A * o1x).toFixed(2)}px, ${(o2y - A * o1y).toFixed(2)}px) scale(${A.toFixed(4)})`;
   }
   function comingHome() {
