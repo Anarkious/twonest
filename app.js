@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '39';
+  const APP_VERSION = '40';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -526,103 +526,222 @@
   // shows before the fingerprint). With the family, each parent gets a home in their color, and each
   // kid a window in the home where they are. Until there's a schedule: a kid of one parent is at that
   // home; a shared kid shows at both. Windows of a home without kids go grey at sunrise.
-  function lockWorld(fam) {
-    const homes = fam ? fam.homes : [{ color: TURQ, door: shade(TURQ, 0.12), kids: [] }, { color: PURPLE, door: shade(PURPLE, 0.12), kids: [] }];
-    const n = homes.length;
-    const xs = n === 1 ? [153] : n === 2 ? [36, 270] : homes.map((_, i) => 14 + i * (362 - 84) / (n - 1));
-    const home = (h, x) => {
-      const k = h.kids.slice(0, 4), many = k.length > 2;
-      const slots = many ? [[14, 50], [44, 50], [14, 70], [44, 70]].slice(0, 4) : [[16, 54], [50, 54]];
-      const size = many ? 14 : 18;
-      const wins = slots.map(([wx, wy], i) => {
-        const kid = k[i];
-        return (kid ? `<circle class="glow" cx="${wx + size / 2}" cy="${wy + size / 2}" r="22" fill="url(#lwGlow)"/>` : '') +
-          `<rect class="win ${kid ? 'on' : 'off'}" x="${wx}" y="${wy}" width="${size}" height="${size}" rx="3"${kid ? ` style="--kc:${kid}"` : ''}/>`;
-      }).join('');
-      return `<g class="lw-home" transform="translate(${x.toFixed(0)} 330)"><path d="M0 44 L42 8 L84 44 Z" fill="${h.color}"/><rect x="8" y="42" width="68" height="62" rx="5" fill="#FFFFFF"/>${wins}<rect x="34" y="80" width="16" height="24" rx="3" fill="${h.door}"/></g>`;
+  /* ================= The family's world: lock screen and the top of the family page ================= */
+  // One drawing for both. Night while locked; the unlock turns it to day (or golden-hour evening in dark mode).
+  // A brick house per parent, door in their color, doors on the outer sides. The round window up top is lit,
+  // with smoke from the chimney, at the home where the kids are; grey at the other. A tree with a swing set
+  // between the homes, picket fences, and one wind that moves the tree, flowers, grass and swings together.
+  // o.p: a prefix so the lock screen's copy and the family page's copy never share ids.
+  // o.E: seconds already played, so a fresh copy can pick up exactly where another left off.
+  function lockWorld(fam, o = {}) {
+    const p = o.p || 'L', E = o.E || 0, eve = !!o.eve;
+    const dl = (d) => `${(d - E).toFixed(2)}s`;
+    const homes = fam ? fam.homes : [{ color: TURQ, lit: false }, { color: PURPLE, lit: false }];
+    const n = Math.max(1, homes.length);
+    const xs = n === 1 ? [132] : n === 2 ? [14, 250] : homes.map((_, i) => 14 + i * (236 / (n - 1)));
+    const W = (x) => Math.max(0, x) / 390 * 0.6;                  // the gust crosses left to right
+    const R = '#5F6676';
+    const bricks = (x0, x1, y0, y1) => {
+      const d = []; let y = y0, row = 0;
+      while (y < y1 - 0.1) {
+        d.push(`M${x0} ${y.toFixed(1)}H${x1}`);
+        for (let x = x0 + (row % 2 ? 4 : 0) + 8; x < x1; x += 8) d.push(`M${x} ${y.toFixed(1)}V${Math.min(y + 4.2, y1).toFixed(1)}`);
+        y += 4.2; row++;
+      }
+      return `<path d="${d.join('')}" stroke="#D99A84" stroke-width=".6" opacity=".75"/>`;
     };
-    const flowers = [[140, 470, '#F7C6D9', 1.7], [226, 484, '#FFF0B8', 1.87], [60, 494, '#D9CFFB', 2.04], [330, 480, '#F7C6D9', 2.21], [180, 516, '#D9CFFB', 2.38], [290, 520, '#FFF0B8', 2.55],
-      [40, 600, '#F7C6D9', 1.95], [120, 640, '#FFF0B8', 2.12], [250, 610, '#D9CFFB', 2.29], [350, 650, '#F7C6D9', 2.46], [90, 720, '#D9CFFB', 2.63], [300, 740, '#FFF0B8', 2.72]]
-      .map(([x, y, c, d]) => `<g class="flower" style="transition-delay:${d}s"><path d="M${x} ${y} v12" stroke="#7FB77A" stroke-width="2"/><circle cx="${x}" cy="${y - 4}" r="4.5" fill="${c}"/></g>`).join('');
+    const house = (h, X, left) => {
+      const dc = left ? 19 : 65, wx = left ? 46 : 22;
+      return `<g class="lw-home" data-lit="${h.lit ? 1 : 0}" transform="translate(${X} 296) scale(1.5)">
+        <rect x="64" y="8" width="8" height="20" rx="1.5" fill="#9A5644"/><rect x="62.5" y="7" width="11" height="3" rx="1" fill="#7C4335"/>
+        <rect x="6" y="56" width="72" height="48" rx="1" fill="#B4604B"/>${bricks(6, 78, 56, 99)}
+        <rect x="6" y="99" width="72" height="5" fill="#8C7A72"/>
+        <path d="M-2 59L3 56L7 32L16 20L68 20L77 32L81 56L86 59Z" fill="${R}"/>
+        <path d="M7 32H77" stroke="#fff" stroke-width="1.4" opacity=".55"/>
+        <path d="M-2 59L3 56H81L86 59" fill="none" stroke="#fff" stroke-width="1.6" opacity=".8"/>
+        <rect x="33" y="31" width="18" height="21" rx="1" fill="#A85743"/>${bricks(33, 51, 33, 52)}
+        <path d="M30.5 32.5L42 23L53.5 32.5Z" fill="${R}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
+        ${h.lit ? '' : '<circle class="off" cx="42" cy="40" r="6.5" stroke="#fff" stroke-width="2"/>'}
+        <rect x="${wx - 4}" y="66" width="3.5" height="17" rx=".8" fill="${R}"/><rect x="${wx + 16.5}" y="66" width="3.5" height="17" rx=".8" fill="${R}"/>
+        <rect x="${wx}" y="66" width="16" height="17" rx="1.2" fill="#DCEBF5" stroke="#fff" stroke-width="1.8"/><path d="M${wx + 8} 66V83M${wx} 74.5H${wx + 16}" stroke="#fff" stroke-width="1.2"/>
+        <rect x="${wx - 1.5}" y="83" width="19" height="2.2" rx=".6" fill="#fff"/>
+        <path d="M${dc - 11} 68L${dc} 61.5L${dc + 11} 68Z" fill="${R}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
+        <path d="M${dc - 9} 68V103M${dc + 9} 68V103" stroke="#fff" stroke-width="1.6"/>
+        <rect x="${dc - 6}" y="71" width="12" height="32" rx="1.5" fill="${h.color}" stroke="#fff" stroke-width="1"/>
+        <rect x="${dc - 4}" y="74" width="8" height="7" rx="1" fill="#fff" opacity=".25"/>
+        <circle cx="${left ? dc + 3.5 : dc - 3.5}" cy="88" r="1.1" fill="#fff"/>
+        <rect x="${dc - 11}" y="102.5" width="22" height="3" rx="1" fill="#E2D8C8"/></g>`;
+    };
+    const cols = ['#F7A8C4', '#FFE08A', '#C8B6FF'];
+    const yard = (h, X, left, i, part) => {
+      const x0 = X - 10, gate = X + (left ? 28.5 : 97.5);
+      const bushes = left ? [X + 54, X + 70, X + 86, X + 102] : [X + 24, X + 40, X + 56, X + 72];
+      const stripes = Array.from({ length: 7 }, (_, k) => `<rect x="${x0 + k * 24}" y="440" width="12" height="60" fill="#B9E4AC" opacity=".55"/>`).join('');
+      if (part === 'lawn') return `<clipPath id="${p}lawn${i}"><rect x="${x0}" y="446" width="146" height="50" rx="14"/></clipPath>
+        <rect x="${x0}" y="446" width="146" height="50" rx="14" fill="#A4D996"/><g clip-path="url(#${p}lawn${i})">${stripes}</g>`;
+      if (part === 'smoke') return h.lit ? `<g class="smoke">${[0, 0.8, 1.6, 2.4, 3.2, 4].map((d) => `<circle class="puff" style="animation-delay:${dl(2.6 + d)}" cx="${X + 102}" cy="304" r="5" fill="#8E8A95" stroke="#77737F" stroke-width="1"/>`).join('')}</g>` : '';
+      let s = [461, 470, 479].map((y) => `<ellipse cx="${gate}" cy="${y}" rx="5.5" ry="2.3" fill="#EDE6D8"/>`).join('');
+      s += bushes.map((bx, k) => `<circle cx="${bx}" cy="451" r="8" fill="#58A86E"/><circle cx="${bx - 2.5}" cy="448" r="3.5" fill="#73BE86"/>
+        <g class="flower" style="transition-delay:${(2.2 + k * 0.15).toFixed(2)}s"><circle cx="${bx + 3}" cy="447" r="2.2" fill="${cols[k % 3]}"/><circle cx="${bx - 3}" cy="453" r="2" fill="${cols[(k + 1) % 3]}"/></g>`).join('');
+      for (let k = 0; k < 6; k++) {
+        const fx = x0 + 12 + k * 22 + (k >= 2 ? 8 : 0);
+        if (Math.abs(fx - gate) < 10) continue;
+        s += `<g class="flower" style="transition-delay:${(2.4 + k * 0.12).toFixed(2)}s"><g class="stem" style="animation-delay:${dl(W(fx))}"><path d="M${fx} 484q1.5 -6 0 -12" stroke="#5E9F5A" stroke-width="1.8" fill="none"/><path d="M${fx} 479q4 -1 5 -4" stroke="#5E9F5A" stroke-width="1.5" fill="none"/><circle cx="${fx}" cy="470" r="4.6" fill="${cols[k % 3]}"/><circle cx="${fx}" cy="470" r="1.7" fill="#FFF6CF"/></g></g>`;
+      }
+      const pk = [];
+      for (let x = x0 + 2; x <= x0 + 141; x += 7) if (!(x >= gate - 9 && x <= gate + 6)) pk.push(`<path d="M${x} 498V485l1.7 -3l1.7 3V498Z"/>`);
+      s += `<g fill="#fff"><rect x="${x0}" y="487" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${x0}" y="493" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${gate + 8}" y="487" width="${x0 + 146 - gate - 8}" height="2" rx="1"/><rect x="${gate + 8}" y="493" width="${x0 + 146 - gate - 8}" height="2" rx="1"/>${pk.join('')}</g>`;
+      return s;
+    };
+    const cloudFill = eve ? '#FFE9DE' : '#FFFFFF', cloudUnder = eve ? '#EFCFCB' : '#DCE8F2';
+    const cloud = (x, y, k) => {
+      const parts = [[0, 0, 22], [-20, 6, 15], [20, 5, 16], [-8, -10, 15], [10, -9, 13]];
+      return `<g fill="${cloudFill}"><ellipse cx="${x}" cy="${(y + 14 * k).toFixed(1)}" rx="${(30 * k).toFixed(1)}" ry="${(4 * k).toFixed(1)}" fill="${cloudUnder}"/>` +
+        parts.map(([dx, dy, r], i) => `<circle class="billow" style="animation-duration:${(7 + i * 1.7).toFixed(1)}s;animation-delay:${dl(0)}" cx="${(x + dx * k).toFixed(1)}" cy="${(y + dy * k).toFixed(1)}" r="${(r * k).toFixed(1)}"/>`).join('') +
+        `<rect x="${(x - 34 * k).toFixed(1)}" y="${(y + 2 * k).toFixed(1)}" width="${(68 * k).toFixed(1)}" height="${(14 * k).toFixed(1)}" rx="${(7 * k).toFixed(1)}"/></g>`;
+    };
+    const sunY = eve ? 330 : 120, sunX = 300;
+    const clouds = [[262, sunY + 26, 1, 70, -10], [344, sunY - 22, 0.8, 84, -50], [330, sunY + 50, 0.62, 64, -30]]
+      .map(([x, y, k, dur, d]) => `<g class="cloud"><g class="near" style="animation-duration:${dur}s;animation-delay:${dl(d)}">${cloud(x, y, k)}</g></g>`).join('') +
+      [[eve ? 300 : 132, 0.7, 58, -8], [eve ? 250 : 196, 0.55, 74, -40], [eve ? 210 : 100, 0.45, 90, -66], [eve ? 330 : 236, 0.5, 66, -24]]
+      .map(([y, k, dur, d]) => `<g class="cloud"><g class="stray" style="animation-duration:${dur}s;animation-delay:${dl(d)}">${cloud(236, y, k)}</g></g>`).join('');
+    // the tree (and the swing set in front of it) between the homes; with one home, beside it
+    const tx = n === 1 ? 134 : 0, px = n === 1 ? -140 : 0;
+    const G = '#4FA968', L = '#6BC17F', D = '#3F9459';
+    const blob = (parts, hl) => parts.map(([x, y, r]) => `<circle cx="${x}" cy="${(y + r * 0.16).toFixed(1)}" r="${r}" fill="${D}"/>`).join('') +
+      parts.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${G}"/>`).join('') + hl.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${L}"/>`).join('');
+    const tree = `<g transform="translate(${tx} 0)"><path d="M190 458L193 418L199 418L202 458Z" fill="#8C6A4F"/>
+      <g class="crown" style="animation-delay:${dl(0.3)}"><g stroke="#8C6A4F" stroke-linecap="round" fill="none"><path d="M196 432Q184 412 168 402" stroke-width="4.2"/><path d="M197 414Q214 398 230 384" stroke-width="3.8"/><path d="M196 420Q196 396 198 372" stroke-width="5.5"/></g>
+      <g class="tuft" style="transform-origin:192px 426px;animation-delay:${dl(0.55)}">${blob([[166, 398, 13], [156, 402, 9], [176, 402, 9]], [[162, 394, 5]])}</g>
+      <g class="tuft" style="transform-origin:198px 412px;animation-delay:${dl(0.62)}">${blob([[232, 380, 12], [242, 384, 8], [223, 385, 8]], [[229, 376, 4.5]])}</g>
+      ${blob([[198, 350, 30], [176, 360, 19], [220, 358, 20], [186, 332, 18], [210, 334, 17]], [[186, 340, 11], [207, 331, 6]])}</g></g>`;
+    const swing = (cls, ox, seat) => { const x = ox + px; return `<g class="swing ${cls}" style="transform-origin:${x}px 469px;animation-delay:${dl(0)},${dl(8.4)}"><path d="M${x - 4} 470V498M${x + 4} 470V498" stroke="#5E6B7A" stroke-width="1.2"/><rect x="${x - 6.5}" y="497" width="13" height="3.2" rx="1.4" fill="${seat}"/></g>`; };
+    const play = `<g transform="translate(${px} 0)"><ellipse cx="196" cy="511" rx="34" ry="6" fill="#CDB98E" opacity=".8"/>
+      <g stroke="#9B6B47" stroke-width="3.4" stroke-linecap="round" fill="none"><path d="M164 469L156 510M164 469L172 510M228 469L220 510M228 469L236 510"/><path d="M162 469H230" stroke-width="4"/></g></g>
+      ${swing('sa', 184, TURQ)}${swing('sb', 208, PURPLE)}`;
+    const gates = xs.map((X, i) => X + (i === 0 || n === 1 ? 28.5 : 97.5));
+    const path = n === 2 ? `<path d="M${gates[0]} 504C26 590 70 680 150 672C230 664 170 590 240 586C310 582 372 600 ${gates[1]} 504" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>`
+      : `<path d="M${gates[0]} 504C150 560 60 640 160 680C260 720 330 640 380 700" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>`;
+    const tufts = [[150, 520], [238, 536], [96, 560], [300, 566], [30, 540], [370, 548], [196, 600], [130, 640], [270, 660], [60, 700], [340, 720]]
+      .map(([x, y]) => `<path class="blade" style="animation-delay:${dl(W(x))}" d="M${x} ${y}q1 -5 -1 -9M${x + 3} ${y}q0 -4 2 -7M${x - 3} ${y}q-1 -3 -3 -5" fill="none" stroke="#7DBF72" stroke-width="1.5" stroke-linecap="round"/>`).join('');
+    const meadow = [[40, 600, '#F7A8C4', 4.5], [120, 640, '#FFE08A', 4.5], [250, 610, '#C8B6FF', 4.5], [350, 650, '#F7A8C4', 4.5], [90, 720, '#C8B6FF', 4.5], [300, 740, '#FFE08A', 4.5]]
+      .map(([x, y, c, r], k) => `<g class="flower" style="transition-delay:${(2.3 + k * 0.15).toFixed(2)}s"><g class="stem" style="animation-delay:${dl(W(x))}"><path d="M${x} ${y + 12}q2 -8 0 -16" stroke="#5E9F5A" stroke-width="2" fill="none"/><circle cx="${x}" cy="${y - 4}" r="${r + 1.5}" fill="${c}"/><circle cx="${x}" cy="${y - 4}" r="2" fill="#FFF6CF"/></g></g>`).join('');
+    const lights = homes.map((h, i) => h.lit ? `<circle class="glow" cx="${xs[i] + 63}" cy="356" r="25" fill="url(#${p}glow)"/><circle class="lit" cx="${xs[i] + 63}" cy="356" r="9.75" stroke="#fff" stroke-width="3"/>` : '').join('');
     const stars = [[40, 60, 1.6], [96, 34, 1.2], [150, 80, 1.8], [212, 40, 1.3], [262, 96, 1.5], [330, 54, 1.9], [356, 140, 1.2], [70, 150, 1.4], [190, 150, 1.1], [120, 196, 1.3], [300, 190, 1.5], [24, 230, 1.1]]
       .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
-    return `<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMax slice">
+    return `<svg viewBox="${o.vb || '0 0 390 844'}" preserveAspectRatio="${o.par || 'xMidYMax slice'}">
       <defs>
-        <linearGradient id="lwNight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F0C22"/><stop offset="1" stop-color="#2E2658"/></linearGradient>
-        <linearGradient id="lwDawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E78C9"/><stop offset=".55" stop-color="#F6A99A"/><stop offset="1" stop-color="#FFD9A8"/></linearGradient>
-        <linearGradient id="lwDay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3EE"/><stop offset="1" stop-color="#E6F6FB"/></linearGradient>
-        <radialGradient id="lwGlow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".9"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
+        <linearGradient id="${p}night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F0C22"/><stop offset="1" stop-color="#2E2658"/></linearGradient>
+        <linearGradient id="${p}dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E78C9"/><stop offset=".55" stop-color="#F6A99A"/><stop offset="1" stop-color="#FFD9A8"/></linearGradient>
+        <linearGradient id="${p}day" x1="0" y1="0" x2="0" y2="1">${eve
+          ? '<stop offset="0" stop-color="#3E3A78"/><stop offset=".45" stop-color="#B3729A"/><stop offset=".8" stop-color="#F2A27E"/><stop offset="1" stop-color="#FFC98F"/>'
+          : '<stop offset="0" stop-color="#8FD3EE"/><stop offset="1" stop-color="#E6F6FB"/>'}</linearGradient>
+        <radialGradient id="${p}glow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".95"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
       </defs>
-      <rect class="sky-night" y="-400" width="390" height="1244" fill="url(#lwNight)"/>
-      <rect class="sky-dawn" y="-400" width="390" height="1244" fill="url(#lwDawn)"/>
-      <rect class="sky-day" y="-400" width="390" height="1244" fill="url(#lwDay)"/>
-      <g class="sun"><circle cx="300" cy="120" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="300" cy="120" r="34" fill="#FFD166"/></g>
-      <g class="cloud l"><g fill="#FFFFFF" opacity=".95"><ellipse cx="86" cy="150" rx="40" ry="16"/><ellipse cx="110" cy="138" rx="26" ry="18"/><ellipse cx="70" cy="142" rx="20" ry="13"/></g></g>
-      <g class="cloud r"><g fill="#FFFFFF" opacity=".9"><ellipse cx="236" cy="210" rx="34" ry="13"/><ellipse cx="254" cy="200" rx="22" ry="15"/></g></g>
-      <g class="cloud l"><g fill="#FFFFFF" opacity=".8"><ellipse cx="170" cy="250" rx="26" ry="10"/><ellipse cx="184" cy="243" rx="16" ry="11"/></g></g>
-      <path d="M0 404 C 80 372, 150 380, 200 396 C 260 414, 320 384, 390 392 L390 844 L0 844 Z" fill="#CDEBC8"/>
-      <path d="M0 440 C 90 420, 190 432, 260 446 C 320 456, 360 440, 390 444 L390 844 L0 844 Z" fill="#B7DFB0"/>
-      ${n === 2 ? '<path d="M78 432 C 120 444, 150 420, 195 420 C 240 420, 270 444, 312 432" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>' : ''}
-      ${homes.map((h, i) => home(h, xs[i])).join('')}
-      ${flowers}
-      <rect class="shade" y="-400" width="390" height="1244" fill="#140F2B" style="pointer-events:none"/>
+      <rect class="sky-night" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}night)"/>
+      <rect class="sky-dawn" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}dawn)"/>
+      <rect class="sky-day" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}day)"/>
+      <g class="sun">${eve ? `<circle cx="${sunX}" cy="${sunY}" r="70" fill="#FFC38A" opacity=".35"/><circle cx="${sunX}" cy="${sunY}" r="40" fill="#FFA45C"/>` : `<circle cx="${sunX}" cy="${sunY}" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="${sunX}" cy="${sunY}" r="34" fill="#FFD166"/>`}</g>
+      ${clouds}
+      <path d="M-400 404L0 404C80 372 150 380 200 396C260 414 320 384 390 392L790 392L790 1000L-400 1000Z" fill="#CDEBC8"/>
+      <path d="M-400 440L0 440C90 420 190 432 260 446C320 456 360 440 390 444L790 444L790 1000L-400 1000Z" fill="#B7DFB0"/>
+      ${tree}
+      ${homes.map((h, i) => yard(h, xs[i], i === 0 || n === 1, i, 'lawn')).join('')}
+      ${homes.map((h, i) => house(h, xs[i], i === 0 || n === 1)).join('')}
+      ${homes.map((h, i) => yard(h, xs[i], i === 0 || n === 1, i, 'front')).join('')}
+      ${homes.map((h, i) => yard(h, xs[i], i === 0 || n === 1, i, 'smoke')).join('')}
+      ${play}
+      ${path}
+      ${tufts}
+      ${meadow}
+      ${eve ? '<rect class="dusk" x="-400" y="300" width="1190" height="700" fill="#2A1C47" style="pointer-events:none"/>' : ''}
+      ${lights}
+      <rect class="shade" x="-400" y="-400" width="1190" height="1244" fill="#140F2B" style="pointer-events:none"/>
       <g class="stars" fill="#FFF6D6">${stars}</g>
       <g class="moon"><circle cx="318" cy="92" r="24" fill="#FFF3CF"/><circle cx="329" cy="84" r="22" fill="#0F0C22"/></g>
     </svg>`;
   }
+  // Where the kids are. Until there's a schedule, a kid with one parent in the family is at that home;
+  // shared kids are at both homes. The order matches the family page: you first.
   function familyWorld() {
     const others = S.members.filter((m) => m.id !== me());
     const members = [S.me, ...others].filter(Boolean);
     if (!members.length) return null;
     const ids = members.map((m) => m.id);
     return {
-      homes: members.map((m) => {
-        const c = memberColor(m);
-        return { color: c, door: shade(c, 0.12),
-          kids: S.kids.filter((k) => (ids.includes(k.parent) ? k.parent === m.id : true)).map((k) => kidColor(k)) };
-      })
+      homes: members.map((m) => ({ id: m.id, color: memberColor(m),
+        lit: S.kids.some((k) => (ids.includes(k.parent) ? k.parent === m.id : true)) }))
     };
   }
+  const darkMode = () => !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  const calmMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // The family page shows the same world, framed around the homes and yards.
+  const HW_VB = [0, 290, 390, 350];
+  let hwKey = '';
+  function drawHomeWorld(E) {
+    const fam = familyWorld(), eve = darkMode();
+    const key = JSON.stringify([fam, eve]);
+    if (E == null && key === hwKey) return;
+    hwKey = key;
+    $('#homeworld').innerHTML = lockWorld(fam, { p: 'H', E: E == null ? 30 : E, eve, vb: HW_VB.join(' '), par: 'xMidYMid meet' });
+  }
+  // world point -> pixel inside a box, for the family page's framing
+  function hwMap(w, h) {
+    const s = Math.min(w / HW_VB[2], h / HW_VB[3]);
+    const ox = (w - HW_VB[2] * s) / 2 - HW_VB[0] * s, oy = (h - HW_VB[3] * s) / 2 - HW_VB[1] * s;
+    return { s, at: (x, y) => [ox + x * s, oy + y * s] };
+  }
+  let worldClock = 0;
   function comingHome() {
     const v = $('#v-unlock'), w = $('#unl-world');
-    const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    w.innerHTML = lockWorld(familyWorld());
+    const calm = calmMotion(), eve = darkMode();
+    w.innerHTML = lockWorld(familyWorld(), { p: 'L', eve });
     v.classList.add('opened');
     void w.offsetWidth;
     w.classList.add('awake');
+    worldClock = performance.now();
     buzz([12, 60, 10]);
     return new Promise((done) => {
       let over = false;
       const reset = () => {
         v.hidden = true;
-        v.classList.remove('opened', 'zoom');
-        v.style.zIndex = ''; w.style.transformOrigin = '';
+        v.classList.remove('opened', 'flying');
+        v.style.zIndex = ''; v.style.clipPath = ''; v.style.opacity = '';
+        w.style.transform = '';
         w.classList.remove('awake');
         w.innerHTML = lockWorld(null);
       };
-      // One motion, the way Android's splash hand-off and Material's container transform do it:
-      // the camera moves into your home while the family screen opens out of it in a growing circle.
+      // Nothing cuts away: the family page opens with the same world at the top, already in step with
+      // this one, and this one glides into that spot (one container transform) as the page settles in.
       const finish = () => {
         if (over) return; over = true;
         v.removeEventListener('pointerdown', finish);
-        const myHome = w.querySelector('.lw-home');
-        const r = myHome ? myHome.getBoundingClientRect() : null;
-        const cx = r ? r.left + r.width / 2 : innerWidth / 2, cy = r ? r.top + r.height * 0.6 : innerHeight / 2;
         stepDepth = 0;
         history.replaceState({ v: 'home' }, '');
         render('home', null);
-        if (calm) { reset(); done(); return; }
-        const h = $('#v-home'), hb = h.getBoundingClientRect(), vb = v.getBoundingClientRect();
-        v.hidden = false; v.style.zIndex = 1; h.style.zIndex = 2;
-        w.style.transformOrigin = `${cx - vb.left}px ${cy - vb.top}px`;
-        h.style.setProperty('--rx', `${cx - hb.left}px`); h.style.setProperty('--ry', `${cy - hb.top}px`);
-        void h.offsetWidth;
-        v.classList.add('zoom'); h.classList.add('reveal'); $('#tabs').classList.add('reveal');
+        drawHomeWorld((performance.now() - worldClock) / 1000 + 0.95);
+        fitHome();
+        const hw = $('#homeworld');
+        const R2 = hw.getBoundingClientRect(), V = v.getBoundingClientRect();
+        if (calm || !R2.width || hw.style.opacity === '0') { reset(); done(); return; }
+        const R1 = w.getBoundingClientRect();
+        const s1 = Math.max(R1.width / 390, R1.height / 844);
+        const o1x = R1.left + (R1.width - 390 * s1) / 2, o1y = R1.top + (R1.height - 844 * s1);
+        const m = hwMap(R2.width, R2.height), [o2x, o2y] = m.at(0, 0);
+        const A = m.s / s1;
+        const tx = R2.left + o2x - R1.left - A * (o1x - R1.left), ty = R2.top + o2y - R1.top - A * (o1y - R1.top);
+        v.hidden = false; v.style.zIndex = 5;
+        $('#home').classList.add('arrive'); $('#tabs').classList.add('arrive');
+        void v.offsetWidth;
+        v.classList.add('flying');
+        v.style.clipPath = `inset(${R2.top - V.top}px ${V.right - R2.right}px ${V.bottom - R2.bottom}px ${R2.left - V.left}px round 30px)`;
+        w.style.transform = `translate(${tx}px, ${ty}px) scale(${A})`;
+        setTimeout(() => { v.style.opacity = '0'; }, 900);
         setTimeout(() => {
           reset();
-          h.classList.remove('reveal'); h.style.zIndex = ''; $('#tabs').classList.remove('reveal');
+          $('#home').classList.remove('arrive'); $('#tabs').classList.remove('arrive');
           done();
-        }, 760);
+        }, 1250);
       };
       v.addEventListener('pointerdown', finish);
       setTimeout(finish, calm ? 600 : 4000);
@@ -1107,7 +1226,7 @@
         <button type="button" class="addbud" data-add-kid="both">+ Together</button>
         ${other ? `<button type="button" class="addbud" data-add-kid="${esc(other.id)}">+ ${esc(other.name)}'s</button>` : ''}
       </div>` : '';
-    return `<section class="tree${edit ? ' editing' : ''}" aria-label="Family">
+    return `<section class="tree${edit ? ' editing' : ' world'}" aria-label="Family">
         <svg class="tree-lines" aria-hidden="true"></svg>
         <div class="gen parents">${members.map(node).join('')}${others.length ? '' : `<button type="button" class="pnode bud" data-invite><span class="pav">+</span><b>Invite</b><small>your co-parent</small></button>`}</div>
         <span class="tree-heart" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg></span>
@@ -1132,13 +1251,53 @@
   // Half the screen for the family chart, half for up to four cards: shrink the circles on
   // short screens, and drop cards from the end if they don't fit.
   function fitHome() {
-    const tree = $('#home .tree');
-    if (!tree) return;
-    tree.classList.toggle('compact', tree.getBoundingClientRect().height < 330);
+    const tree = $('#home .tree'), hw = $('#homeworld');
+    if (!tree) { hw.hidden = true; return; }
+    const r = tree.getBoundingClientRect();
+    tree.classList.toggle('compact', r.height < 330);
+    if (!tree.classList.contains('world')) { hw.hidden = true; return; }
+    drawHomeWorld();
+    const host = $('#v-home').getBoundingClientRect();
+    hw.hidden = false;
+    hw.style.left = (r.left - host.left) + 'px'; hw.style.top = (r.top - host.top) + 'px';
+    hw.style.width = r.width + 'px'; hw.style.height = r.height + 'px';
+    hw.style.opacity = $('#home').style.getPropertyValue('--to') || '1';
+    placeWorldNodes(tree, r);
+  }
+  // The houses are the parents: each label sits under its home's fence, and the house above it is the
+  // button (send a heart). A kid with one parent stands in front of that home; shared kids by the swings.
+  function placeWorldNodes(tree, r) {
+    const fam = familyWorld();
+    if (!fam || !r.width) return;
+    const m = hwMap(r.width, r.height), n = fam.homes.length;
+    const xs = n === 1 ? [132] : n === 2 ? [14, 250] : fam.homes.map((_, i) => 14 + i * (236 / (n - 1)));
+    const put = (el, x, y) => { const [a, b] = m.at(x, y); el.style.left = a.toFixed(1) + 'px'; el.style.top = b.toFixed(1) + 'px'; };
+    for (const el of $$('.parents .pnode', tree)) {
+      if (el.classList.contains('bud')) { put(el, 330, 470); continue; }
+      const i = fam.homes.findIndex((h) => h.id === el.dataset.member);
+      if (i < 0) continue;
+      put(el, xs[i] + 63, 452);
+      el.style.setProperty('--hw', (130 * m.s).toFixed(0) + 'px');
+      el.style.setProperty('--hh', (130 * m.s).toFixed(0) + 'px');
+    }
+    const groups = new Map();
+    for (const el of $$('.kidsrow .knode', tree)) {
+      const i = fam.homes.findIndex((h) => h.id === el.dataset.parent);
+      const key = i < 0 ? 'mid' : i;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(el);
+    }
+    const gap = Math.min(84, r.width / 4.6);
+    for (const [key, els] of groups) {
+      const [cx, cy] = key === 'mid' ? [n === 1 ? 300 : 196, 520] : [xs[key] + 63, 508];
+      const [a, b] = m.at(cx, cy);
+      els.forEach((el, j) => { el.style.left = (a + (j - (els.length - 1) / 2) * gap).toFixed(1) + 'px'; el.style.top = b.toFixed(1) + 'px'; });
+    }
   }
   function drawTreeLines(root) {
     const tree = $((root || '#home') + ' .tree');
     if (!tree || tree.offsetParent === null) return;
+    if (tree.classList.contains('world')) return;
     const box = tree.getBoundingClientRect();
     if (!box.width) return;
     const pts = (sel) => $$(sel, tree).map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2 - box.left, top: r.top - box.top, bottom: r.bottom - box.top }; });
