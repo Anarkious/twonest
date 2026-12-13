@@ -808,3 +808,4 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .fam .ktiles{position:relative}
 .fam .ktiles::before{content:"";position:absolute;left:-28px;right:-20px;top:-16px;height:60px;border-radius:28px 28px 0 0;background:var(--bg);z-index:-1;box-shadow:0 -6px 18px rgb(20 15 40/.12)}
 .fam.tree-gone .ktiles::before{box-shadow:none}
+.tree.world .kidsrow,.tree.world.compact .kidsrow{background:none;padding:0;border-radius:0;box-shadow:none}

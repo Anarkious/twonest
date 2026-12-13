@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '41';
+  const APP_VERSION = '42';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
