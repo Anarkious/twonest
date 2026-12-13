@@ -686,7 +686,9 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #v-unlock{overflow:hidden;background:transparent}
 .lw{position:absolute;inset:0}
-.lw svg{display:block;width:100%;height:100%}
+.lw .stage{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0}
+.lw .sp{position:absolute;display:block}
+.lw .lw-home{display:none}
 .unl-print{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 64px);width:84px;height:84px;margin-left:-42px;border:0;border-radius:42px;
   display:grid;place-items:center;color:#3FD0C6;background:rgb(63 208 198/.16);box-shadow:0 0 0 2px rgb(63 208 198/.5),0 0 26px rgb(63 208 198/.35);transition:opacity .6s ease,transform .2s ease}
 .unl-print:active{transform:scale(.94)}
@@ -706,8 +708,8 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 @keyframes lwDawn{0%{opacity:0}35%{opacity:1}100%{opacity:0}}
 .lw .stars{opacity:1;transition:opacity 1.19s ease}
 .lw.awake .stars{opacity:0}
-.lw .stars circle{animation:lwTwinkle 3s ease-in-out infinite}
-.lw .stars circle:nth-child(3n){animation-delay:1s}.lw .stars circle:nth-child(3n+1){animation-delay:2s}
+.lw .stars .sp{animation:lwTwinkle 3s ease-in-out infinite}
+.lw .stars .sp:nth-child(3n){animation-delay:1s}.lw .stars .sp:nth-child(3n+1){animation-delay:2s}
 @keyframes lwTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
 .lw .moon{opacity:1;transition:opacity 1.19s ease,transform 1.7s ease}
 .lw.awake .moon{opacity:0;transform:translateY(-30px)}
@@ -719,39 +721,34 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 .lw.awake .dusk{opacity:.42}
 .lw .duskstars{opacity:0;transition:opacity 1.4s ease 2.4s}
 .lw.awake .duskstars{opacity:.55}
-.lw.awake .duskstars circle{animation:lwTwinkle 3.4s ease-in-out infinite}
-.lw.awake .duskstars circle:nth-child(2n){animation-delay:1.3s}
+.lw.awake .duskstars .sp{animation:lwTwinkle 3.4s ease-in-out infinite}
+.lw.awake .duskstars .sp:nth-child(2n){animation-delay:1.3s}
 .lw .cloud{opacity:0;transition:opacity 1.7s ease 1.19s}
 .lw.awake .cloud{opacity:1}
 .lw.awake .near{animation:lwNear 70s linear infinite}
 @keyframes lwNear{0%{transform:translateX(10px);opacity:0}10%{opacity:1}88%{opacity:1}100%{transform:translateX(-26px);opacity:0}}
 .lw.awake .stray{animation:lwStray 60s linear infinite}
 @keyframes lwStray{0%{transform:translate(0,0);opacity:0}8%{opacity:.95}60%{opacity:.8}100%{transform:translate(-250px,-6px);opacity:0}}
-.lw .billow{transform-box:fill-box;transform-origin:50% 80%}
+.lw .billow{transform-origin:50% 80%}
 .lw.awake .billow{animation:lwBillow 8s ease-in-out infinite alternate}
 @keyframes lwBillow{from{transform:scale(1)}to{transform:scale(1.09)}}
-.lw .flower{transform-box:fill-box;transform-origin:50% 100%;transform:scale(0);transition:transform .94s cubic-bezier(.3,1.6,.5,1)}
+.lw .flower{transform-origin:50% 100%;transform:scale(0);transition:transform .94s cubic-bezier(.3,1.6,.5,1)}
 .lw.awake .flower{transform:scale(1)}
-.lw .off{fill:#3A3152;transition:fill 1.02s ease 1.7s}
-.lw.awake .off{fill:#C9C4D3}
-.lw .lit{fill:#3A3152;transition:fill 1.02s ease 1.7s}
-.lw.awake .lit{fill:#FFE49A}
-.lw .glow{opacity:0;transition:opacity 1.02s ease 1.7s}
-.lw.awake .glow{opacity:1}
+.lw .lamp{opacity:0;transition:opacity 1.02s ease 1.7s}
+.lw.awake .lamp{opacity:1}
 .lw .smoke{opacity:0;transition:opacity 1s ease 2.4s}
 .lw.awake .smoke{opacity:1}
-.lw .puff{transform-box:fill-box;transform-origin:center;opacity:0}
+.lw .puff{opacity:0}
 .lw.awake .puff{animation:lwPuff 4.8s cubic-bezier(.3,.4,.6,1) infinite}
 @keyframes lwPuff{0%{transform:translate(0,0) scale(.55);opacity:0}12%{opacity:.95}70%{opacity:.6}100%{transform:translate(46px,-84px) scale(2.4);opacity:0}}
-.lw.awake .crown{transform-origin:196px 440px;animation:lwTree 4.2s ease-in-out infinite}
+.lw.awake .crown{animation:lwTree 4.2s ease-in-out infinite}
 @keyframes lwTree{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(2.4deg)}}
-.lw .tuft{transform-box:view-box}
 .lw.awake .tuft{animation:lwTuft 4.2s ease-in-out infinite}
 @keyframes lwTuft{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(4deg)}}
-.lw .blade{transform-box:fill-box;transform-origin:50% 100%}
+.lw .blade{transform-origin:50% 100%}
 .lw.awake .blade{animation:lwBlade 4.2s ease-in-out infinite}
 @keyframes lwBlade{0%,100%{transform:skewX(8deg)}50%{transform:skewX(-18deg)}}
-.lw .stem{transform-box:fill-box;transform-origin:50% 100%}
+.lw .stem{transform-origin:50% 100%}
 .lw.awake .stem{animation:lwFlower 4.2s ease-in-out infinite}
 @keyframes lwFlower{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(16deg)}}
 .lw.awake .sa{animation:lwSwingA 8.4s ease-in-out 1 both,lwSwing 4.2s ease-in-out infinite}
@@ -800,7 +797,6 @@ h1{margin:0;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
 
 /* One world behind the lock screen and the family page */
 #world{z-index:0;pointer-events:none;background:#0F0C22;will-change:transform}
-#world svg{overflow:visible}
 #world.gliding{transition:transform 1.15s cubic-bezier(.45,0,.2,1)}
 #v-home{background:transparent}
 /* the family page arriving: the cards and tab bar rise on the same curve as the world */

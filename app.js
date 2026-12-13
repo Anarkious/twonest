@@ -1,5 +1,5 @@
 {
-  const APP_VERSION = '47';
+  const APP_VERSION = '48';
 
   /* ================= Small helpers ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -528,20 +528,70 @@
   // kid a window in the home where they are. Until there's a schedule: a kid of one parent is at that
   // home; a shared kid shows at both. Windows of a home without kids go grey at sunrise.
   /* ================= The family's world: lock screen and the top of the family page ================= */
-  // One drawing for both. Night while locked; the unlock turns it to day (or golden-hour evening in dark mode).
-  // A brick house per parent, door in their color, doors on the outer sides. The round window up top is lit,
-  // with smoke from the chimney, at the home where the kids are; grey at the other. A tree with a swing set
-  // between the homes, picket fences, and one wind that moves the tree, flowers, grass and swings together.
-  // o.p: a prefix so the lock screen's copy and the family page's copy never share ids.
-  // o.E: seconds already played, so a fresh copy can pick up exactly where another left off.
-  function lockWorld(fam, o = {}) {
-    const p = o.p || 'L', E = o.E || 0, eve = !!o.eve;
+  // Night while locked; the unlock turns it to day, or to dusk in the evening / dark mode.
+  // A brick house per parent, door in their color. The round window up top is lit, with smoke from the
+  // chimney, at the home where the kids are. A tree with a swing set between the homes, picket fences,
+  // and one wind that moves the tree, flowers, grass and swings together.
+  //
+  // Drawn as canvas pictures ("sprites"), not live SVG: Samsung Internet's dark mode repaints SVG and
+  // page colors (blue sky -> flat navy, white clouds -> grey) and a page can't opt out, but it leaves
+  // canvas alone. iPhone never repaints. So the colors come out exactly as drawn on both.
+  // Each piece is drawn once into its own small canvas; everything that moves (clouds, tree, flowers,
+  // grass, swings, smoke, sunrise) is moved by CSS on those canvases, which the phone does cheaply.
+  const TEST_DOM = /jsdom/i.test(navigator.userAgent);
+  function worldParts(fam, o = {}) {
+    const E = o.E || 0, eve = !!o.eve;
     const dl = (d) => `${(d - E).toFixed(2)}s`;
     const homes = fam ? fam.homes : [{ color: TURQ, lit: false }, { color: PURPLE, lit: false }];
     const n = Math.max(1, homes.length);
     const xs = n === 1 ? [132] : n === 2 ? [14, 250] : homes.map((_, i) => 14 + i * (236 / (n - 1)));
+    const left = (i) => i === 0 || n === 1;
     const W = (x) => Math.max(0, x) / 390 * 0.6;                  // the gust crosses left to right
     const R = '#5F6676';
+    const parts = [];
+    // a piece: box [x, y, w, h] in world units; svg drawn in world coordinates; cls/style on the canvas;
+    // outer: classes for a wrapper (e.g. the fade-in), mid: a second wrapper (e.g. the drift)
+    const add = (p) => { parts.push(p); return p; };
+    const defs = `
+      <linearGradient id="gN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F0C22"/><stop offset="1" stop-color="#2E2658"/></linearGradient>
+      <linearGradient id="gD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E78C9"/><stop offset=".55" stop-color="#F6A99A"/><stop offset="1" stop-color="#FFD9A8"/></linearGradient>
+      <linearGradient id="gY" x1="0" y1="0" x2="0" y2="1">${eve
+        ? '<stop offset="0" stop-color="#0B0828"/><stop offset=".3" stop-color="#1C1258"/><stop offset=".37" stop-color="#43208F"/><stop offset=".43" stop-color="#8A27A3"/><stop offset=".49" stop-color="#D2348F"/><stop offset=".54" stop-color="#FF4F6E"/><stop offset=".59" stop-color="#FF8A3D"/><stop offset=".63" stop-color="#FFC63F"/><stop offset="1" stop-color="#FFD877"/>'
+        : '<stop offset="0" stop-color="#5FB8E6"/><stop offset=".45" stop-color="#8FD3EE"/><stop offset=".64" stop-color="#E6F6FB"/><stop offset="1" stop-color="#E6F6FB"/>'}</linearGradient>
+      <radialGradient id="gSun" cx="300" cy="408" r="330" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFE08A" stop-opacity=".95"/><stop offset=".25" stop-color="#FF9A4A" stop-opacity=".7"/><stop offset=".55" stop-color="#FF4F7A" stop-opacity=".35"/><stop offset="1" stop-color="#FF4F7A" stop-opacity="0"/></radialGradient>
+      <linearGradient id="gCool" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3B2A9E" stop-opacity=".55"/><stop offset=".55" stop-color="#3B2A9E" stop-opacity="0"/></linearGradient>
+      <linearGradient id="gDusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E1638" stop-opacity="0"/><stop offset=".2" stop-color="#1E1638" stop-opacity=".85"/><stop offset="1" stop-color="#1E1638"/></linearGradient>
+      <radialGradient id="gGlow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".95"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>`;
+    // --- sky: three layers that cross-fade at sunrise (gradients: drawn small, they stay smooth)
+    const SKY = [-200, -420, 790, 880];
+    const skyRect = (fill) => `<rect x="-400" y="-400" width="1190" height="1244" fill="${fill}"/>`;
+    add({ box: SKY, res: 0.3, cls: 'sky-night', svg: skyRect('url(#gN)') });
+    add({ box: SKY, res: 0.3, cls: 'sky-dawn', svg: skyRect('url(#gD)') });
+    // Dusk the way illustrators paint it: the vertical band of color, a hot glow spreading from the
+    // sinking sun, and the side away from the sun cooler and bluer.
+    add({ box: SKY, res: 0.3, cls: 'sky-day', svg: skyRect('url(#gY)') + (eve ? `<rect x="-400" y="-400" width="1190" height="1244" fill="url(#gSun)"/><rect x="-200" y="-420" width="600" height="880" fill="url(#gCool)"/>` : '') });
+    const sunY = eve ? 408 : 120, sunX = 300, cy = eve ? 240 : sunY;
+    add({ box: [sunX - 135, sunY - 135, 270, 270], cls: 'sun', svg: eve
+      ? `<circle cx="${sunX}" cy="${sunY}" r="130" fill="#FFB347" opacity=".25"/><circle cx="${sunX}" cy="${sunY}" r="78" fill="#FF7A3D" opacity=".35"/><circle cx="${sunX}" cy="${sunY}" r="38" fill="#FF5A36"/>`
+      : `<circle cx="${sunX}" cy="${sunY}" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="${sunX}" cy="${sunY}" r="34" fill="#FFD166"/>` });
+    if (eve) {
+      add({ box: [0, 0, 390, 170], group: true, cls: 'duskstars', kids: [[30, 40, 1.3], [92, 90, 1], [150, 26, 1.4], [214, 70, 1.1], [270, 30, 1.2], [350, 80, 1.3], [60, 150, 1], [180, 130, 0.9]]
+        .map(([x, y, r]) => ({ box: [x - 3, y - 3, 6, 6], svg: `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFF6D6"/>` })) });
+      // painted streaks of color across the dusk sky, drifting one way
+      for (const [x, y, rx, ry, c, dur, d] of [[120, 300, 160, 7, '#FF7EB6', 70, -10], [270, 250, 180, 8, '#FFB15C', 84, -40], [70, 205, 130, 5, '#B48CFF', 76, -22], [310, 160, 120, 5, '#FF5F7E', 90, -60],
+        [190, 335, 210, 9, '#FFD36B', 66, -30], [340, 215, 110, 6, '#FF7EB6', 80, -5], [40, 120, 110, 4, '#7FA2FF', 94, -48], [230, 95, 140, 4, '#D58CFF', 88, -70]])
+        add({ box: [x - rx - 4, y - ry * 2 - 4, rx * 2 + 8, ry * 3.2 + 8], outer: 'cloud', mid: 'near', midStyle: `animation-duration:${dur}s;animation-delay:${dl(d)}`,
+          svg: `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}" opacity=".62"/><ellipse cx="${x + rx * 0.25}" cy="${y - ry * 0.6}" rx="${rx * 0.55}" ry="${ry * 0.55}" fill="${c}" opacity=".5"/>` });
+    }
+    const cloudFill = eve ? '#F59AC8' : '#FFFFFF', cloudUnder = eve ? '#FFB062' : '#DCE8F2';   // dusk clouds: pink, lit gold from below
+    const cloud = (x, y, k, mid, dur, d) => add({ box: [x - 36 * k, y - 26 * k, 72 * k, 46 * k], outer: 'cloud', mid, midStyle: `animation-duration:${dur}s;animation-delay:${dl(d)}`,
+      cls: 'billow', style: `animation-delay:${dl(0)}`,
+      svg: `<g fill="${cloudFill}"><ellipse cx="${x}" cy="${y + 14 * k}" rx="${30 * k}" ry="${4 * k}" fill="${cloudUnder}"/>` +
+        [[0, 0, 22], [-20, 6, 15], [20, 5, 16], [-8, -10, 15], [10, -9, 13]].map(([dx, dy, r]) => `<circle cx="${x + dx * k}" cy="${y + dy * k}" r="${r * k}"/>`).join('') +
+        `<rect x="${x - 34 * k}" y="${y + 2 * k}" width="${68 * k}" height="${14 * k}" rx="${7 * k}"/></g>` });
+    for (const [x, y, k, dur, d] of [[262, cy + 26, 1, 70, -10], [344, cy - 22, 0.8, 84, -50], [330, cy + 50, 0.62, 64, -30]]) cloud(x, y, k, 'near', dur, d);
+    for (const [y, k, dur, d] of [[eve ? 200 : 132, 0.7, 58, -8], [eve ? 150 : 196, 0.55, 74, -40], [eve ? 110 : 100, 0.45, 90, -66], [eve ? 280 : 236, 0.5, 66, -24]]) cloud(236, y, k, 'stray', dur, d);
+    // --- the ground: hills, trunk, lawns, houses, yards, swing set frame, path: one still picture
     const bricks = (x0, x1, y0, y1) => {
       const d = []; let y = y0, row = 0;
       while (y < y1 - 0.1) {
@@ -551,9 +601,9 @@
       }
       return `<path d="${d.join('')}" stroke="#D99A84" stroke-width=".6" opacity=".75"/>`;
     };
-    const house = (h, X, left) => {
-      const dc = left ? 19 : 65, wx = left ? 46 : 22;
-      return `<g class="lw-home" data-lit="${h.lit ? 1 : 0}" transform="translate(${X} 296) scale(1.5)">
+    const house = (h, X, lft) => {
+      const dc = lft ? 19 : 65, wx = lft ? 46 : 22;
+      return `<g transform="translate(${X} 296) scale(1.5)">
         <rect x="64" y="8" width="8" height="20" rx="1.5" fill="#9A5644"/><rect x="62.5" y="7" width="11" height="3" rx="1" fill="#7C4335"/>
         <rect x="6" y="56" width="72" height="48" rx="1" fill="#B4604B"/>${bricks(6, 78, 56, 99)}
         <rect x="6" y="99" width="72" height="5" fill="#8C7A72"/>
@@ -562,7 +612,7 @@
         <path d="M-2 59L3 56H81L86 59" fill="none" stroke="#fff" stroke-width="1.6" opacity=".8"/>
         <rect x="33" y="31" width="18" height="21" rx="1" fill="#A85743"/>${bricks(33, 51, 33, 52)}
         <path d="M30.5 32.5L42 23L53.5 32.5Z" fill="${R}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
-        ${h.lit ? '' : '<circle class="off" cx="42" cy="40" r="6.5" stroke="#fff" stroke-width="2"/>'}
+        <circle cx="42" cy="40" r="6.5" fill="#3A3152" stroke="#fff" stroke-width="2"/>
         <rect x="${wx - 4}" y="66" width="3.5" height="17" rx=".8" fill="${R}"/><rect x="${wx + 16.5}" y="66" width="3.5" height="17" rx=".8" fill="${R}"/>
         <rect x="${wx}" y="66" width="16" height="17" rx="1.2" fill="#DCEBF5" stroke="#fff" stroke-width="1.8"/><path d="M${wx + 8} 66V83M${wx} 74.5H${wx + 16}" stroke="#fff" stroke-width="1.2"/>
         <rect x="${wx - 1.5}" y="83" width="19" height="2.2" rx=".6" fill="#fff"/>
@@ -570,109 +620,174 @@
         <path d="M${dc - 9} 68V103M${dc + 9} 68V103" stroke="#fff" stroke-width="1.6"/>
         <rect x="${dc - 6}" y="71" width="12" height="32" rx="1.5" fill="${h.color}" stroke="#fff" stroke-width="1"/>
         <rect x="${dc - 4}" y="74" width="8" height="7" rx="1" fill="#fff" opacity=".25"/>
-        <circle cx="${left ? dc + 3.5 : dc - 3.5}" cy="88" r="1.1" fill="#fff"/>
+        <circle cx="${lft ? dc + 3.5 : dc - 3.5}" cy="88" r="1.1" fill="#fff"/>
         <rect x="${dc - 11}" y="102.5" width="22" height="3" rx="1" fill="#E2D8C8"/></g>`;
     };
-    const cols = ['#F7A8C4', '#FFE08A', '#C8B6FF'];
-    const yard = (h, X, left, i, part) => {
-      const x0 = X - 10, gate = X + (left ? 28.5 : 97.5);
-      const bushes = left ? [X + 54, X + 70, X + 86, X + 102] : [X + 24, X + 40, X + 56, X + 72];
-      const stripes = Array.from({ length: 7 }, (_, k) => `<rect x="${x0 + k * 24}" y="440" width="12" height="60" fill="#B9E4AC" opacity=".55"/>`).join('');
-      if (part === 'lawn') return `<clipPath id="${p}lawn${i}"><rect x="${x0}" y="446" width="146" height="50" rx="14"/></clipPath>
-        <rect x="${x0}" y="446" width="146" height="50" rx="14" fill="#A4D996"/><g clip-path="url(#${p}lawn${i})">${stripes}</g>`;
-      if (part === 'smoke') return h.lit ? `<g class="smoke">${[0, 0.8, 1.6, 2.4, 3.2, 4].map((d) => `<circle class="puff" style="animation-delay:${dl(2.6 + d)}" cx="${X + 102}" cy="304" r="5" fill="#8E8A95" stroke="#77737F" stroke-width="1"/>`).join('')}</g>` : '';
+    const lawn = (X, i) => {
+      const x0 = X - 10;
+      return `<clipPath id="lawn${i}"><rect x="${x0}" y="446" width="146" height="50" rx="14"/></clipPath>
+        <rect x="${x0}" y="446" width="146" height="50" rx="14" fill="#A4D996"/><g clip-path="url(#lawn${i})">${Array.from({ length: 7 }, (_, k) => `<rect x="${x0 + k * 24}" y="440" width="12" height="60" fill="#B9E4AC" opacity=".55"/>`).join('')}</g>`;
+    };
+    const gateOf = (i) => xs[i] + (left(i) ? 28.5 : 97.5);
+    const bushesOf = (i) => { const X = xs[i]; return left(i) ? [X + 54, X + 70, X + 86, X + 102] : [X + 24, X + 40, X + 56, X + 72]; };
+    const front = (X, i) => {
+      const x0 = X - 10, gate = gateOf(i);
       let s = [461, 470, 479].map((y) => `<ellipse cx="${gate}" cy="${y}" rx="5.5" ry="2.3" fill="#EDE6D8"/>`).join('');
-      s += bushes.map((bx, k) => `<circle cx="${bx}" cy="451" r="8" fill="#58A86E"/><circle cx="${bx - 2.5}" cy="448" r="3.5" fill="#73BE86"/>
-        <g class="flower" style="transition-delay:${(2.2 + k * 0.15).toFixed(2)}s"><circle cx="${bx + 3}" cy="447" r="2.2" fill="${cols[k % 3]}"/><circle cx="${bx - 3}" cy="453" r="2" fill="${cols[(k + 1) % 3]}"/></g>`).join('');
-      for (let k = 0; k < 6; k++) {
-        const fx = x0 + 12 + k * 22 + (k >= 2 ? 8 : 0);
-        if (Math.abs(fx - gate) < 10) continue;
-        s += `<g class="flower" style="transition-delay:${(2.4 + k * 0.12).toFixed(2)}s"><g class="stem" style="animation-delay:${dl(W(fx))}"><path d="M${fx} 484q1.5 -6 0 -12" stroke="#5E9F5A" stroke-width="1.8" fill="none"/><path d="M${fx} 479q4 -1 5 -4" stroke="#5E9F5A" stroke-width="1.5" fill="none"/><circle cx="${fx}" cy="470" r="4.6" fill="${cols[k % 3]}"/><circle cx="${fx}" cy="470" r="1.7" fill="#FFF6CF"/></g></g>`;
-      }
+      s += bushesOf(i).map((bx) => `<circle cx="${bx}" cy="451" r="8" fill="#58A86E"/><circle cx="${bx - 2.5}" cy="448" r="3.5" fill="#73BE86"/>`).join('');
       const pk = [];
       for (let x = x0 + 2; x <= x0 + 141; x += 7) if (!(x >= gate - 9 && x <= gate + 6)) pk.push(`<path d="M${x} 498V485l1.7 -3l1.7 3V498Z"/>`);
       s += `<g fill="#fff"><rect x="${x0}" y="487" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${x0}" y="493" width="${gate - 9 - x0}" height="2" rx="1"/><rect x="${gate + 8}" y="487" width="${x0 + 146 - gate - 8}" height="2" rx="1"/><rect x="${gate + 8}" y="493" width="${x0 + 146 - gate - 8}" height="2" rx="1"/>${pk.join('')}</g>`;
       return s;
     };
-    const cloudFill = eve ? '#F59AC8' : '#FFFFFF', cloudUnder = eve ? '#FFB062' : '#DCE8F2';   // dusk clouds: pink, lit gold from below
-    const cloud = (x, y, k) => {
-      const parts = [[0, 0, 22], [-20, 6, 15], [20, 5, 16], [-8, -10, 15], [10, -9, 13]];
-      return `<g fill="${cloudFill}"><ellipse cx="${x}" cy="${(y + 14 * k).toFixed(1)}" rx="${(30 * k).toFixed(1)}" ry="${(4 * k).toFixed(1)}" fill="${cloudUnder}"/>` +
-        parts.map(([dx, dy, r], i) => `<circle class="billow" style="animation-duration:${(7 + i * 1.7).toFixed(1)}s;animation-delay:${dl(0)}" cx="${(x + dx * k).toFixed(1)}" cy="${(y + dy * k).toFixed(1)}" r="${(r * k).toFixed(1)}"/>`).join('') +
-        `<rect x="${(x - 34 * k).toFixed(1)}" y="${(y + 2 * k).toFixed(1)}" width="${(68 * k).toFixed(1)}" height="${(14 * k).toFixed(1)}" rx="${(7 * k).toFixed(1)}"/></g>`;
-    };
-    const sunY = eve ? 408 : 120, sunX = 300, cy = eve ? 240 : sunY;   // at dusk the sun is setting behind the hill
-    const clouds = [[262, cy + 26, 1, 70, -10], [344, cy - 22, 0.8, 84, -50], [330, cy + 50, 0.62, 64, -30]]
-      .map(([x, y, k, dur, d]) => `<g class="cloud"><g class="near" style="animation-duration:${dur}s;animation-delay:${dl(d)}">${cloud(x, y, k)}</g></g>`).join('') +
-      [[eve ? 200 : 132, 0.7, 58, -8], [eve ? 150 : 196, 0.55, 74, -40], [eve ? 110 : 100, 0.45, 90, -66], [eve ? 280 : 236, 0.5, 66, -24]]
-      .map(([y, k, dur, d]) => `<g class="cloud"><g class="stray" style="animation-duration:${dur}s;animation-delay:${dl(d)}">${cloud(236, y, k)}</g></g>`).join('');
-    // the tree (and the swing set in front of it) between the homes; with one home, beside it
     const tx = n === 1 ? 134 : 0, px = n === 1 ? -140 : 0;
-    const G = '#4FA968', L = '#6BC17F', D = '#3F9459';
-    const blob = (parts, hl) => parts.map(([x, y, r]) => `<circle cx="${x}" cy="${(y + r * 0.16).toFixed(1)}" r="${r}" fill="${D}"/>`).join('') +
-      parts.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${G}"/>`).join('') + hl.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${L}"/>`).join('');
-    const tree = `<g transform="translate(${tx} 0)"><path d="M190 458L193 418L199 418L202 458Z" fill="#8C6A4F"/>
-      <g class="crown" style="animation-delay:${dl(0.3)}"><g stroke="#8C6A4F" stroke-linecap="round" fill="none"><path d="M196 432Q184 412 168 402" stroke-width="4.2"/><path d="M197 414Q214 398 230 384" stroke-width="3.8"/><path d="M196 420Q196 396 198 372" stroke-width="5.5"/></g>
-      <g class="tuft" style="transform-origin:192px 426px;animation-delay:${dl(0.55)}">${blob([[166, 398, 13], [156, 402, 9], [176, 402, 9]], [[162, 394, 5]])}</g>
-      <g class="tuft" style="transform-origin:198px 412px;animation-delay:${dl(0.62)}">${blob([[232, 380, 12], [242, 384, 8], [223, 385, 8]], [[229, 376, 4.5]])}</g>
-      ${blob([[198, 350, 30], [176, 360, 19], [220, 358, 20], [186, 332, 18], [210, 334, 17]], [[186, 340, 11], [207, 331, 6]])}</g></g>`;
-    const swing = (cls, ox, seat) => { const x = ox + px; return `<g class="swing ${cls}" style="transform-origin:${x}px 469px;animation-delay:${dl(0)},${dl(8.4)}"><path d="M${x - 4} 470V498M${x + 4} 470V498" stroke="#5E6B7A" stroke-width="1.2"/><rect x="${x - 6.5}" y="497" width="13" height="3.2" rx="1.4" fill="${seat}"/></g>`; };
-    const play = `<g transform="translate(${px} 0)"><ellipse cx="196" cy="511" rx="34" ry="6" fill="#CDB98E" opacity=".8"/>
-      <g stroke="#9B6B47" stroke-width="3.4" stroke-linecap="round" fill="none"><path d="M164 469L156 510M164 469L172 510M228 469L220 510M228 469L236 510"/><path d="M162 469H230" stroke-width="4"/></g></g>
-      ${swing('sa', 184, TURQ)}${swing('sb', 208, PURPLE)}`;
-    const gates = xs.map((X, i) => X + (i === 0 || n === 1 ? 28.5 : 97.5));
+    const gates = xs.map((_, i) => gateOf(i));
     const path = n === 2 ? `<path d="M${gates[0]} 504C26 590 70 680 150 672C230 664 170 590 240 586C310 582 372 600 ${gates[1]} 504" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>`
       : `<path d="M${gates[0]} 504C150 560 60 640 160 680C260 720 330 640 380 700" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 9" opacity=".9"/>`;
-    const tufts = [[150, 520], [238, 536], [96, 560], [300, 566], [30, 540], [370, 548], [196, 600], [130, 640], [270, 660], [60, 700], [340, 720]]
-      .map(([x, y]) => `<path class="blade" style="animation-delay:${dl(W(x))}" d="M${x} ${y}q1 -5 -1 -9M${x + 3} ${y}q0 -4 2 -7M${x - 3} ${y}q-1 -3 -3 -5" fill="none" stroke="#7DBF72" stroke-width="1.5" stroke-linecap="round"/>`).join('');
-    const meadow = [[40, 600, '#F7A8C4', 4.5], [120, 640, '#FFE08A', 4.5], [250, 610, '#C8B6FF', 4.5], [350, 650, '#F7A8C4', 4.5], [90, 720, '#C8B6FF', 4.5], [300, 740, '#FFE08A', 4.5]]
-      .map(([x, y, c, r], k) => `<g class="flower" style="transition-delay:${(2.3 + k * 0.15).toFixed(2)}s"><g class="stem" style="animation-delay:${dl(W(x))}"><path d="M${x} ${y + 12}q2 -8 0 -16" stroke="#5E9F5A" stroke-width="2" fill="none"/><circle cx="${x}" cy="${y - 4}" r="${r + 1.5}" fill="${c}"/><circle cx="${x}" cy="${y - 4}" r="2" fill="#FFF6CF"/></g></g>`).join('');
-    const lights = homes.map((h, i) => {
-      if (!h.lit) return '';
-      const X = xs[i], wx = X + ((i === 0 || n === 1) ? 46 : 22) * 1.5;
-      return `<circle class="glow" cx="${X + 63}" cy="356" r="25" fill="url(#${p}glow)"/><circle class="lit" cx="${X + 63}" cy="356" r="9.75" stroke="#fff" stroke-width="3"/>` +
-        (eve ? `<circle class="glow" cx="${wx + 12}" cy="408" r="30" fill="url(#${p}glow)"/><rect class="lit" x="${wx}" y="395" width="24" height="25.5" rx="1.8" stroke="#fff" stroke-width="2.7"/><path d="M${wx + 12} 395V420.5M${wx} 407.75H${wx + 24}" stroke="#fff" stroke-width="1.8"/>` : '');
-    }).join('');
-    const streaks = eve ? [[120, 300, 160, 7, '#FF7EB6', 70, -10], [270, 250, 180, 8, '#FFB15C', 84, -40], [70, 205, 130, 5, '#B48CFF', 76, -22], [310, 160, 120, 5, '#FF5F7E', 90, -60],
-      [190, 335, 210, 9, '#FFD36B', 66, -30], [340, 215, 110, 6, '#FF7EB6', 80, -5], [40, 120, 110, 4, '#7FA2FF', 94, -48], [230, 95, 140, 4, '#D58CFF', 88, -70]]
-      .map(([x, y, rx, ry, c, dur, d]) => `<g class="cloud"><g class="near" style="animation-duration:${dur}s;animation-delay:${dl(d)}"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}" opacity=".62"/><ellipse cx="${x + rx * 0.25}" cy="${y - ry * 0.6}" rx="${rx * 0.55}" ry="${ry * 0.55}" fill="${c}" opacity=".5"/></g></g>`).join('') : '';
-    const duskStars = eve ? `<g class="duskstars" fill="#FFF6D6">${[[30, 40, 1.3], [92, 90, 1], [150, 26, 1.4], [214, 70, 1.1], [270, 30, 1.2], [350, 80, 1.3], [60, 150, 1], [180, 130, 0.9]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>` : '';
-    const stars = [[40, 60, 1.6], [96, 34, 1.2], [150, 80, 1.8], [212, 40, 1.3], [262, 96, 1.5], [330, 54, 1.9], [356, 140, 1.2], [70, 150, 1.4], [190, 150, 1.1], [120, 196, 1.3], [300, 190, 1.5], [24, 230, 1.1]]
-      .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
-    return `<svg viewBox="${o.vb || '0 0 390 844'}" preserveAspectRatio="${o.par || 'xMidYMax slice'}">
-      <defs>
-        <linearGradient id="${p}night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F0C22"/><stop offset="1" stop-color="#2E2658"/></linearGradient>
-        <linearGradient id="${p}dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E78C9"/><stop offset=".55" stop-color="#F6A99A"/><stop offset="1" stop-color="#FFD9A8"/></linearGradient>
-        <linearGradient id="${p}day" x1="0" y1="0" x2="0" y2="1">${eve
-          ? '<stop offset="0" stop-color="#0B0828"/><stop offset=".3" stop-color="#1C1258"/><stop offset=".37" stop-color="#43208F"/><stop offset=".43" stop-color="#8A27A3"/><stop offset=".49" stop-color="#D2348F"/><stop offset=".54" stop-color="#FF4F6E"/><stop offset=".59" stop-color="#FF8A3D"/><stop offset=".63" stop-color="#FFC63F"/><stop offset="1" stop-color="#FFD877"/>'
-          : '<stop offset="0" stop-color="#8FD3EE"/><stop offset="1" stop-color="#E6F6FB"/>'}</linearGradient>
-        <linearGradient id="${p}dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E1638" stop-opacity="0"/><stop offset=".2" stop-color="#1E1638" stop-opacity=".85"/><stop offset="1" stop-color="#1E1638"/></linearGradient>
-        <radialGradient id="${p}glow"><stop offset="0" stop-color="#FFE7A3" stop-opacity=".95"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
-      </defs>
-      <rect class="sky-night" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}night)"/>
-      <rect class="sky-dawn" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}dawn)"/>
-      <rect class="sky-day" x="-400" y="-400" width="1190" height="1244" fill="url(#${p}day)"/>
-      <g class="sun">${eve ? `<circle cx="${sunX}" cy="${sunY}" r="130" fill="#FFB347" opacity=".25"/><circle cx="${sunX}" cy="${sunY}" r="78" fill="#FF7A3D" opacity=".35"/><circle cx="${sunX}" cy="${sunY}" r="38" fill="#FF5A36"/>` : `<circle cx="${sunX}" cy="${sunY}" r="56" fill="#FFE7A3" opacity=".45"/><circle cx="${sunX}" cy="${sunY}" r="34" fill="#FFD166"/>`}</g>
-      ${duskStars}
-      ${streaks}
-      ${clouds}
+    const hills = `<path d="M-400 404L0 404C80 372 150 380 200 396C260 414 320 384 390 392L790 392L790 1000L-400 1000Z" fill="#CDEBC8"/>
+      <path d="M-400 440L0 440C90 420 190 432 260 446C320 456 360 440 390 444L790 444L790 1000L-400 1000Z" fill="#B7DFB0"/>`;
+    add({ box: [-200, 370, 790, 630], res: 0.3, svg: hills });
+    add({ box: [-10, 290, 410, 710], cls: 'ground', svg: `
       <path d="M-400 404L0 404C80 372 150 380 200 396C260 414 320 384 390 392L790 392L790 1000L-400 1000Z" fill="#CDEBC8"/>
       <path d="M-400 440L0 440C90 420 190 432 260 446C320 456 360 440 390 444L790 444L790 1000L-400 1000Z" fill="#B7DFB0"/>
-      ${tree}
-      ${homes.map((h, i) => yard(h, xs[i], i === 0 || n === 1, i, 'lawn')).join('')}
-      ${homes.map((h, i) => house(h, xs[i], i === 0 || n === 1)).join('')}
-      ${homes.map((h, i) => yard(h, xs[i], i === 0 || n === 1, i, 'front')).join('')}
-      ${homes.map((h, i) => yard(h, xs[i], i === 0 || n === 1, i, 'smoke')).join('')}
-      ${play}
-      ${path}
-      ${tufts}
-      ${meadow}
-      ${eve ? `<rect class="dusk" x="-400" y="250" width="1190" height="750" fill="url(#${p}dusk)" style="pointer-events:none"/>` : ''}
-      ${lights}
-      <rect class="shade" x="-400" y="-400" width="1190" height="1244" fill="#140F2B" style="pointer-events:none"/>
-      <g class="stars" fill="#FFF6D6">${stars}</g>
-      <g class="moon"><circle cx="318" cy="92" r="24" fill="#FFF3CF"/><circle cx="329" cy="84" r="22" fill="#0F0C22"/></g>
-    </svg>`;
+      <path transform="translate(${tx} 0)" d="M190 458L193 418L199 418L202 458Z" fill="#8C6A4F"/>
+      ${homes.map((h, i) => lawn(xs[i], i)).join('')}
+      ${homes.map((h, i) => house(h, xs[i], left(i))).join('')}
+      ${homes.map((h, i) => front(xs[i], i)).join('')}
+      <g transform="translate(${px} 0)"><ellipse cx="196" cy="511" rx="34" ry="6" fill="#CDB98E" opacity=".8"/>
+      <g stroke="#9B6B47" stroke-width="3.4" stroke-linecap="round" fill="none"><path d="M164 469L156 510M164 469L172 510M228 469L220 510M228 469L236 510"/><path d="M162 469H230" stroke-width="4"/></g></g>
+      ${path}` });
+    // --- the tree's crown sways; its two small tufts follow a beat behind
+    const G = '#4FA968', L = '#6BC17F', D = '#3F9459';
+    const blob = (ps, hl) => ps.map(([x, y, r]) => `<circle cx="${x}" cy="${(y + r * 0.16).toFixed(1)}" r="${r}" fill="${D}"/>`).join('') +
+      ps.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${G}"/>`).join('') + hl.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${L}"/>`).join('');
+    const CB = [134 + tx, 312, 124, 130];
+    add({ box: CB, group: true, cls: 'crown', origin: [196 + tx, 440], style: `animation-delay:${dl(0.3)}`, kids: [
+      { box: CB, svg: `<g transform="translate(${tx} 0)" stroke="#8C6A4F" stroke-linecap="round" fill="none"><path d="M196 432Q184 412 168 402" stroke-width="4.2"/><path d="M197 414Q214 398 230 384" stroke-width="3.8"/><path d="M196 420Q196 396 198 372" stroke-width="5.5"/></g>` },
+      { box: [140 + tx, 382, 50, 36], cls: 'tuft', origin: [192 + tx, 426], style: `animation-delay:${dl(0.55)}`, svg: `<g transform="translate(${tx} 0)">${blob([[166, 398, 13], [156, 402, 9], [176, 402, 9]], [[162, 394, 5]])}</g>` },
+      { box: [212 + tx, 365, 42, 32], cls: 'tuft', origin: [198 + tx, 412], style: `animation-delay:${dl(0.62)}`, svg: `<g transform="translate(${tx} 0)">${blob([[232, 380, 12], [242, 384, 8], [223, 385, 8]], [[229, 376, 4.5]])}</g>` },
+      { box: CB, svg: `<g transform="translate(${tx} 0)">${blob([[198, 350, 30], [176, 360, 19], [220, 358, 20], [186, 332, 18], [210, 334, 17]], [[186, 340, 11], [207, 331, 6]])}</g>` }] });
+    // --- swings
+    for (const [c, ox, seat] of [['sa', 184, TURQ], ['sb', 208, PURPLE]]) {
+      const x = ox + px;
+      add({ box: [x - 8, 468, 16, 34], cls: `swing ${c}`, origin: [x, 469], style: `animation-delay:${dl(0)},${dl(8.4)}`,
+        svg: `<path d="M${x - 4} 470V498M${x + 4} 470V498" stroke="#5E6B7A" stroke-width="1.2"/><rect x="${x - 6.5}" y="497" width="13" height="3.2" rx="1.4" fill="${seat}"/>` });
+    }
+    // --- flowers pop open at sunrise, then bend in the wind
+    const cols = ['#F7A8C4', '#FFE08A', '#C8B6FF'];
+    homes.forEach((h, i) => {
+      bushesOf(i).forEach((bx, k) => add({ box: [bx - 5.5, 444.5, 11, 11], cls: 'flower', style: `transition-delay:${(2.2 + k * 0.15).toFixed(2)}s`,
+        svg: `<circle cx="${bx + 3}" cy="447" r="2.2" fill="${cols[k % 3]}"/><circle cx="${bx - 3}" cy="453" r="2" fill="${cols[(k + 1) % 3]}"/>` }));
+      const x0 = xs[i] - 10, gate = gateOf(i);
+      for (let k = 0; k < 6; k++) {
+        const fx = x0 + 12 + k * 22 + (k >= 2 ? 8 : 0);
+        if (Math.abs(fx - gate) < 10) continue;
+        add({ box: [fx - 6, 465, 12, 20], outer: 'flower', outerStyle: `transition-delay:${(2.4 + k * 0.12).toFixed(2)}s`, cls: 'stem', style: `animation-delay:${dl(W(fx))}`,
+          svg: `<path d="M${fx} 484q1.5 -6 0 -12" stroke="#5E9F5A" stroke-width="1.8" fill="none"/><path d="M${fx} 479q4 -1 5 -4" stroke="#5E9F5A" stroke-width="1.5" fill="none"/><circle cx="${fx}" cy="470" r="4.6" fill="${cols[k % 3]}"/><circle cx="${fx}" cy="470" r="1.7" fill="#FFF6CF"/>` });
+      }
+    });
+    [[40, 600, '#F7A8C4'], [120, 640, '#FFE08A'], [250, 610, '#C8B6FF'], [350, 650, '#F7A8C4'], [90, 720, '#C8B6FF'], [300, 740, '#FFE08A']].forEach(([x, y, c], k) =>
+      add({ box: [x - 7, y - 11, 14, 24], outer: 'flower', outerStyle: `transition-delay:${(2.3 + k * 0.15).toFixed(2)}s`, cls: 'stem', style: `animation-delay:${dl(W(x))}`,
+        svg: `<path d="M${x} ${y + 12}q2 -8 0 -16" stroke="#5E9F5A" stroke-width="2" fill="none"/><circle cx="${x}" cy="${y - 4}" r="6" fill="${c}"/><circle cx="${x}" cy="${y - 4}" r="2" fill="#FFF6CF"/>` }));
+    // --- grass
+    for (const [x, y] of [[150, 520], [238, 536], [96, 560], [300, 566], [30, 540], [370, 548], [196, 600], [130, 640], [270, 660], [60, 700], [340, 720]])
+      add({ box: [x - 7, y - 10, 14, 11], cls: 'blade', style: `animation-delay:${dl(W(x))}`,
+        svg: `<path d="M${x} ${y}q1 -5 -1 -9M${x + 3} ${y}q0 -4 2 -7M${x - 3} ${y}q-1 -3 -3 -5" fill="none" stroke="#7DBF72" stroke-width="1.5" stroke-linecap="round"/>` });
+    // --- smoke from the chimney where the kids are
+    homes.forEach((h, i) => {
+      if (!h.lit) return;
+      const cx = xs[i] + 102;
+      add({ box: [cx - 12, 292, 24, 24], group: true, cls: 'smoke', kids: [0, 0.8, 1.6, 2.4, 3.2, 4].map((d) => (
+        { box: [cx - 6.5, 297.5, 13, 13], cls: 'puff', style: `animation-delay:${dl(2.6 + d)}`, svg: `<circle cx="${cx}" cy="304" r="5" fill="#8E8A95" stroke="#77737F" stroke-width="1"/>` })) });
+    });
+    // --- evening shadow over the ground at dusk
+    if (eve) add({ box: [-200, 250, 790, 750], res: 0.3, cls: 'dusk', svg: `<rect x="-400" y="250" width="1190" height="750" fill="url(#gDusk)"/>` });
+    // --- the lights: the round window glows where the kids are; grey where they aren't
+    homes.forEach((h, i) => {
+      const X = xs[i];
+      if (!h.lit) { add({ box: [X + 52, 345, 22, 22], cls: 'lamp', svg: `<circle cx="${X + 63}" cy="356" r="9.75" fill="#C9C4D3" stroke="#fff" stroke-width="3"/>` }); return; }
+      add({ box: [X + 37, 330, 52, 52], cls: 'lamp lit', svg: `<circle cx="${X + 63}" cy="356" r="25" fill="url(#gGlow)"/><circle cx="${X + 63}" cy="356" r="9.75" fill="#FFE49A" stroke="#fff" stroke-width="3"/>` });
+      if (eve) {
+        const wx = X + (left(i) ? 46 : 22) * 1.5;
+        add({ box: [wx - 19, 377, 62, 62], cls: 'lamp', svg: `<circle cx="${wx + 12}" cy="408" r="30" fill="url(#gGlow)"/><rect x="${wx}" y="395" width="24" height="25.5" rx="1.8" fill="#FFE49A" stroke="#fff" stroke-width="2.7"/><path d="M${wx + 12} 395V420.5M${wx} 407.75H${wx + 24}" stroke="#fff" stroke-width="1.8"/>` });
+      }
+    });
+    // --- night: a shade over everything, stars and the moon
+    add({ box: [-200, -420, 790, 1420], res: 0.15, cls: 'shade', svg: `<rect x="-400" y="-400" width="1190" height="1600" fill="#140F2B"/>` });
+    add({ box: [0, 0, 390, 250], group: true, cls: 'stars', kids: [[40, 60, 1.6], [96, 34, 1.2], [150, 80, 1.8], [212, 40, 1.3], [262, 96, 1.5], [330, 54, 1.9], [356, 140, 1.2], [70, 150, 1.4], [190, 150, 1.1], [120, 196, 1.3], [300, 190, 1.5], [24, 230, 1.1]]
+      .map(([x, y, r]) => ({ box: [x - 3, y - 3, 6, 6], svg: `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFF6D6"/>` })) });
+    add({ box: [290, 64, 56, 56], cls: 'moon', svg: `<circle cx="318" cy="92" r="24" fill="#FFF3CF"/><circle cx="329" cy="84" r="22" fill="#0F0C22"/>` });
+    return { defs, parts, homes };
+  }
+  // Draw the pieces into canvases inside a "stage" that maps world units to the screen the same way
+  // the old full-screen drawing did (fill the screen, homes toward the bottom).
+  let worldBuild = 0;
+  async function buildWorld(fam, o = {}) {
+    const el = worldEl(), token = ++worldBuild;
+    const k = stageFit(el).s1 * Math.min(3, window.devicePixelRatio || 1);
+    const { defs, parts, homes } = worldParts(fam, o);
+    const stage = document.createElement('div');
+    stage.className = 'stage';
+    const jobs = [];
+    const place = (node, box, rel) => {
+      node.style.left = (box[0] - rel[0]) + 'px'; node.style.top = (box[1] - rel[1]) + 'px';
+      node.style.width = box[2] + 'px'; node.style.height = box[3] + 'px';
+    };
+    const make = (p, rel) => {
+      let node;
+      if (p.group) {
+        node = document.createElement('div');
+        for (const c of p.kids) node.appendChild(make(c, p.box));
+      } else {
+        node = document.createElement('canvas');
+        if (!TEST_DOM) jobs.push(paint(node, p, defs, k));
+      }
+      node.className = 'sp' + (p.cls ? ' ' + p.cls : '');
+      if (p.style) node.style.cssText = p.style;
+      if (p.origin) node.style.transformOrigin = `${p.origin[0] - p.box[0]}px ${p.origin[1] - p.box[1]}px`;
+      let top = node, box = p.box;
+      for (const [cls, st] of [[p.mid, p.midStyle], [p.outer, p.outerStyle]]) {
+        if (!cls) continue;
+        const wrap = document.createElement('div');
+        wrap.className = 'sp ' + cls;
+        if (st) wrap.style.cssText = st;
+        place(top, box, box);
+        wrap.appendChild(top);
+        top = wrap;
+      }
+      place(top, box, rel);
+      return top;
+    };
+    for (const p of parts) stage.appendChild(make(p, [0, 0]));
+    homes.forEach((h) => { const m = document.createElement('i'); m.className = 'lw-home'; m.dataset.lit = h.lit ? '1' : '0'; stage.appendChild(m); });
+    await Promise.all(jobs);
+    if (token !== worldBuild) return false;
+    el.replaceChildren(stage);
+    layoutStage();
+    return true;
+  }
+  // full screen, homes toward the bottom: the same framing worldFrame() starts from
+  function stageFit(el) {
+    const cw = el.offsetWidth || innerWidth, ch = el.offsetHeight || innerHeight;
+    const s1 = Math.max(cw / 390, ch / 844);
+    return { s1, x: (cw - 390 * s1) / 2, y: ch - 844 * s1 };
+  }
+  function layoutStage() {
+    const el = worldEl(), st = el && el.querySelector('.stage');
+    if (!st) return;
+    const f = stageFit(el);
+    st.style.transform = `translate(${f.x.toFixed(2)}px, ${f.y.toFixed(2)}px) scale(${f.s1.toFixed(4)})`;
+  }
+  function paint(canvas, p, defs, k) {
+    const [x, y, w, h] = p.box, r = (p.res || 1) * k;
+    const pw = Math.max(1, Math.ceil(w * r)), ph = Math.max(1, Math.ceil(h * r));
+    canvas.width = pw; canvas.height = ph;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}" viewBox="${x} ${y} ${w} ${h}" preserveAspectRatio="none"><defs>${defs}</defs>${p.svg}</svg>`;
+    return new Promise((ok) => {
+      const img = new Image();
+      img.onload = () => { try { canvas.getContext('2d').drawImage(img, 0, 0, pw, ph); } catch (e) { /* leave it blank */ } ok(); };
+      img.onerror = () => ok();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
   }
   // Where the kids are. Until there's a schedule, a kid with one parent in the family is at that home;
   // shared kids are at both homes. The order matches the family page: you first.
@@ -701,17 +816,16 @@
     $('#home').classList.remove('prep', 'go'); $('#tabs').classList.remove('prep', 'go');
     w.classList.remove('awake', 'settled', 'gliding');
     w.style.transform = ''; w.style.opacity = '';
-    w.innerHTML = lockWorld(null, { p: 'W' });
     worldMode = 'night'; worldKey = '';
+    buildWorld(null);
   }
   // Arriving at the family page any other way (after setup, a reload): day already, no sunrise.
   function setWorldDay() {
-    const fam = familyWorld(), eve = darkMode(), key = JSON.stringify([fam, eve]);
+    const w = worldEl(), fam = familyWorld(), eve = darkMode();
+    const key = JSON.stringify([fam, eve]);
     if (worldMode === 'day' && key === worldKey) return;
-    const w = worldEl();
-    w.innerHTML = lockWorld(fam, { p: 'W', E: 30, eve });
-    w.classList.add('awake', 'settled');
     worldMode = 'day'; worldKey = key;
+    buildWorld(fam, { E: 30, eve }).then((ok) => { if (ok && worldMode === 'day') w.classList.add('awake', 'settled'); });
   }
   // world point -> pixel in a box (the family page's framing): homes at the bottom, sky above
   function hwMap(w, h) {
@@ -738,16 +852,16 @@
     const calm = calmMotion(), eve = darkMode(), fam = familyWorld();
     w.classList.remove('settled', 'awake', 'gliding');
     w.style.transform = ''; w.style.opacity = '';
-    w.innerHTML = lockWorld(fam, { p: 'W', eve });
     worldMode = 'day'; worldKey = JSON.stringify([fam, eve]);
     v.classList.add('opened');
-    void w.offsetWidth;
-    w.classList.add('awake');
     buzz([12, 60, 10]);
     let over = false;
-    // build the family page while the sun is still coming up (it's hidden, so this costs no layout)
-    setTimeout(() => { if (!over) { drawHome(); homeReady = true; } }, 2400);
-    return new Promise((done) => {
+    // paint the daytime world first (a moment), then the sun comes up on it
+    return buildWorld(fam, { eve }).then(() => new Promise((done) => {
+      void w.offsetWidth;
+      w.classList.add('awake');
+      // build the family page while the sun is still coming up (it's hidden, so this costs no layout)
+      setTimeout(() => { if (!over) { drawHome(); homeReady = true; } }, 2400);
       const finish = () => {
         if (over) return; over = true;
         v.removeEventListener('pointerdown', finish);
@@ -782,7 +896,7 @@
       };
       v.addEventListener('pointerdown', finish);
       setTimeout(finish, calm ? 600 : 4000);
-    });
+    }));
   }
 
 
@@ -1360,7 +1474,7 @@
     svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
     svg.innerHTML = `<path d="${d.join(' ')}"/>` + (solo.length ? `<path class="solo" d="${solo.join(' ')}"/>` : '');
   }
-  addEventListener('resize', () => { if (current === 'home') { fitHome(); placeSplitbar(); drawTreeLines('#home'); } if (current === 'tree') drawTreeLines('#treeedit'); });
+  addEventListener('resize', () => { layoutStage(); if (current === 'home') { fitHome(); placeSplitbar(); drawTreeLines('#home'); } if (current === 'tree') drawTreeLines('#treeedit'); });
 
   /* ================= Edit family tree ================= */
   function openTreeEdit() {
